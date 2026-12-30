@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "rulix",
+  "version": "${version}",
+  "name": "Rulix",
+  "description": "Make your own rules for a world by connecting nodes, right in the game.",
+  "authors": ["You & friends"],
+  "license": "MIT",
+  "icon": "assets/rulix/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.rulix.Rulix"],
+    "client": ["com.rulix.client.RulixClient"],
+    "modmenu": ["com.rulix.client.ModMenuIntegration"]
+  },
+  "mixins": [
+    "rulix.mixins.json",
+    { "config": "rulix.client.mixins.json", "environment": "client" }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
+  }
+}
