@@ -55,6 +55,8 @@ final class GraphCanvas {
     }
 
     void place(int x, int y, int width, int height) {
+        // what's in the middle stays there when the list of formulas opens
+        if (this.width > 0) panX += (width - this.width) / 2.0;
         this.x = x;
         this.y = y;
         this.width = width;
@@ -420,6 +422,14 @@ final class GraphCanvas {
     /** In the middle of what's visible. */
     void addMenu() { if (canEdit()) addMenu(x + width / 2.0 - 75 * zoom, y + height / 3.0, null); }
 
+    /** The same for one that was chosen already. */
+    void addNode(String kind, String name) {
+        if (!canEdit() || function != null && kind.equals(Node.EVENT)) return;
+        List<Popup.Entry> entries = new ArrayList<>();
+        add(entries, worldX(x + width / 2.0) - NodeBox.WIDTH / 2.0, worldY(y + height / 3.0), null, kind, name, "");
+        if (!entries.isEmpty()) entries.getFirst().action().run();
+    }
+
     /** @param link where the new node gets connected, or null */
     private void addMenu(double mx, double my, NodeBox.Port link) {
         double wx = worldX(mx), wy = worldY(my);
@@ -534,10 +544,8 @@ final class GraphCanvas {
     }
 
     private void write(NodeBox box, NodeBox.Row row, String type, String text, Consumer<String> done) {
-        int wide = Math.min(width - 8, Math.max(type.equals(FieldEditor.NAME) ? 90 : 170, (int) ((NodeBox.WIDTH - row.field() - 7) * zoom)));
-        int left = (int) Math.clamp(screenX(box.node().x + row.field()) - 3, x + 4, x + width - wide - 4);
-        int top = (int) Math.clamp(screenY(box.node().y + row.y() + NodeBox.ROW / 2.0) - 8, y + 4, y + height - 20);
-        screen.write(type, text, left, top, wide, done);
+        int left = (int) Math.round(screenX(box.node().x + row.field())), top = (int) Math.round(screenY(box.node().y + row.y()));
+        screen.write(type, box.title() + ": " + row.label(), text, left, top, done);
     }
 
     // ------------------------------------------------------------------ keys and the clipboard
@@ -780,6 +788,7 @@ final class GraphCanvas {
         if (label != null) return new String[]{label, null};
         String literal = Expr.literalText(text);
         if (literal != null) return new String[]{"\"" + literal + "\"", null};
+        text = text.replaceAll("\\s*\n\\s*", " ");
         return new String[]{text, text.matches("-?[0-9.]*|true|false") ? null : ""};
     }
 

@@ -19,6 +19,8 @@ public final class PersonalOptions {
     static boolean tutorialDone;
     /** Is a world of one player paused while the rules are open? */
     static boolean pause = true;
+    /** Is the list of formulas on the right open? */
+    static boolean formulas;
 
     private PersonalOptions() {}
 
@@ -29,6 +31,7 @@ public final class PersonalOptions {
             saved.load(in);
             setupDone = Boolean.parseBoolean(saved.getProperty("setup_done", "false"));
             tutorialDone = Boolean.parseBoolean(saved.getProperty("tutorial_done", "false"));
+            formulas = Boolean.parseBoolean(saved.getProperty("formulas", "false"));
             pause = Boolean.parseBoolean(saved.getProperty("pause", "true"));
             Styles.read(saved);
         } catch (IOException | IllegalArgumentException e) {
@@ -40,6 +43,7 @@ public final class PersonalOptions {
         Properties saved = new Properties();
         saved.setProperty("setup_done", String.valueOf(setupDone));
         saved.setProperty("tutorial_done", String.valueOf(tutorialDone));
+        saved.setProperty("formulas", String.valueOf(formulas));
         saved.setProperty("pause", String.valueOf(pause));
         Styles.write(saved);
         try {

@@ -9,7 +9,8 @@
     "StyleGraphicsMixin",
     "StyleScreenMixin",
     "StyleTextMixin",
-    "StyleTooltipAccessor"
+    "StyleTooltipAccessor",
+    "TextAreaAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

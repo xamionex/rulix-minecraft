@@ -10,7 +10,7 @@ For example: when a player kills a zombie, wait 2 seconds, then spawn two more.
 ## Making rules
 
 Press **J** or click Rules in the pause menu.  
-New starts an empty rule, and Examples has 27 that are ready to use, like Double jump, Blood moon, Second chance or Speed on spawn.
+New starts an empty rule, and Examples has 30 that are ready to use, like Double jump, Blood moon, Second chance or Speed on spawn.
 
 ![The list of examples](https://raw.githubusercontent.com/xamionex/rulix-minecraft/refs/heads/main/screenshots/examples.png)
 
@@ -19,7 +19,12 @@ New starts an empty rule, and Examples has 27 that are ready to use, like Double
 - White lines say what happens next, and green ones carry a value.  
   Right-click a line to remove it.
 - Click a field to change it.  
-  Most have a list to choose from, and you can also calculate, like `amount * 2`.
+  Most have a list to choose from, and you can also calculate, like `amount * 2`.  
+  **Insert Formula**, or a right-click in the text, lists all functions.  
+  It asks for their values, and what you leave empty goes in as a name to replace later.
+- **Formulas** opens a list on the right with everything you can write in a field.  
+  Click something there to put it in the open field, or to add it as a node.
+  ![Inserting a formula](https://raw.githubusercontent.com/xamionex/rulix-minecraft/refs/heads/main/screenshots/formulas.png)
 - Hold the mouse over the title of a node to see what it does.
 - Drag with the right mouse button to look around, and zoom with the wheel.
 - **Test** runs the rule right away, and its nodes light up.  
@@ -33,14 +38,17 @@ The button in the bottom right corner changes that.
 
 ## What rules can do
 
-There are 33 starters and 96 functions, and also variables, loops, conditions and your own functions.  
+There are 33 starters and 99 functions, and also variables, loops, conditions and your own functions.  
 Rules can spawn mobs, give items and effects, move and hurt anyone, change blocks, the weather and the time, and show titles and particles.  
 Before Damage, Before Death, Before Block Break and Before Block Use can also stop or change what's about to happen.
 
 ![Regeneration for everyone who joins or respawns](https://raw.githubusercontent.com/xamionex/rulix-minecraft/refs/heads/main/screenshots/effects.png)
 
-Give Effect takes any strength, also far above the 256 where the game stops.  
+Give Effect counts its strength from 0 like commands do, so 0 is Speed I and 1 is Speed II.  
+It takes any strength, also far above the 255 where the game stops.  
 With -1 seconds, the effect lasts until they die.
+
+Players can also share their inventory or their hunger, or be held together by a chain.
 
 A rule that does too much at once, like an endless loop without a Wait, is stopped before the game hangs.
 
@@ -81,7 +89,7 @@ Only the host and operators can change these two, here or with `/rulix option`.
 
 1. Install [Fabric](https://fabricmc.net/use/) for **Minecraft 26.4.1** or 26.4.
 2. Put these two jars in your `.minecraft/mods` folder:
-   - **`rulix-minecraft-1.0.0+26.4.1.jar`** from the [latest release](https://github.com/xamionex/rulix-minecraft/releases/latest)
+   - **`rulix-minecraft-*+*.jar`** from the [latest release](https://github.com/xamionex/rulix-minecraft/releases/latest)
    - [Fabric API](https://modrinth.com/mod/fabric-api/versions?g=26.4.1) for your version of Minecraft
 3. Start Minecraft with the **Fabric** profile.  
    You can choose a style once on the title screen.  

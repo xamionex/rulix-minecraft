@@ -51,7 +51,7 @@ import java.util.function.Function;
 public final class GameFunctions {
     private static final int MAX_ITEMS = 6400, MAX_PARTICLES = 500, MAX_TICKS = 20 * 60 * 60 * 24;
     /** The game calculates with 4 times this for Absorption, which just fits into a number. */
-    private static final int MAX_STRENGTH = 500_000_000;
+    private static final int MAX_STRENGTH = 499_999_999;
     private static final double MAX_SPEED = 20, MAX_DISTANCE = 128;
 
     /** Above 0 while rules do these themselves, so that the starters for them can tell. */
@@ -60,13 +60,15 @@ public final class GameFunctions {
     static LivingEntity dying;
 
     private final MinecraftServer server;
+    private final Together together;
     private final Consumer<String> log;
     private int lastSpawned = -1;
 
-    public static void register(Engine engine, MinecraftServer server, Consumer<String> log) { new GameFunctions(server, log).register(engine); }
+    public static void register(Engine engine, MinecraftServer server, Together together, Consumer<String> log) { new GameFunctions(server, together, log).register(engine); }
 
-    private GameFunctions(MinecraftServer server, Consumer<String> log) {
+    private GameFunctions(MinecraftServer server, Together together, Consumer<String> log) {
         this.server = server;
+        this.together = together;
         this.log = log;
     }
 
@@ -146,6 +148,7 @@ public final class GameFunctions {
         characters(e);
         reading(e);
         items(e);
+        together(e);
         world(e);
         screen(e);
     }
@@ -257,10 +260,10 @@ public final class GameFunctions {
             var effect = thing(BuiltInRegistries.MOB_EFFECT, a[1], "effect");
             int strength = whole(a[2], 0, MAX_STRENGTH), ticks = a[3].finite() < 0 ? MobEffectInstance.INFINITE_DURATION : ticks(a[3]);
             living(a[0], entity -> {
-                if (strength == 0 || ticks == 0) entity.removeEffect(effect);
+                if (ticks == 0) entity.removeEffect(effect);
                 // the normal way keeps a stronger one that they have already
                 else {
-                    entity.forceAddEffect(new MobEffectInstance(effect, ticks, strength - 1), null);
+                    entity.forceAddEffect(new MobEffectInstance(effect, ticks, strength), null);
                     // some can't get every effect. Absorption only gives its hearts here
                     MobEffectInstance given = entity.getEffect(effect);
                     if (given != null) given.onEffectStarted(entity);
@@ -384,6 +387,26 @@ public final class GameFunctions {
         e.handle("set_food", (a, run) -> {
             int food = whole(a[1], 0, 20);
             player(a[0], p -> p.getFoodData().setFoodLevel(food));
+            return null;
+        });
+    }
+
+    private void together(Engine e) {
+        e.handle("share_inventory", (a, run) -> {
+            run.cost(20);
+            together.shareInventory();
+            return null;
+        });
+        e.handle("share_food", (a, run) -> {
+            together.shareFood();
+            return null;
+        });
+        e.handle("chain", (a, run) -> {
+            double length = Math.clamp(a[1].finite(), 1, MAX_DISTANCE);
+            List<LivingEntity> links = new ArrayList<>();
+            for (Val who : a[0].list()) living(who, links::add);
+            run.cost(20 * links.size());
+            together.chain(links, length, a[2].truthy());
             return null;
         });
     }
@@ -533,7 +556,10 @@ public final class GameFunctions {
 
     /** Players move themselves, so their game has to know. */
     private static void push(Entity entity, Vec3 by) {
-        entity.setDeltaMovement(entity.getDeltaMovement().add(by));
+        Vec3 now = entity.getDeltaMovement();
+        // the server doesn't keep how fast they walk, and they would stop in the air
+        if (entity instanceof ServerPlayer p) now = new Vec3(p.getKnownMovement().x, now.y, p.getKnownMovement().z);
+        entity.setDeltaMovement(now.add(by));
         entity.needsSync = true;
         if (entity instanceof ServerPlayer p) p.connection.send(new ClientboundSetEntityMotionPacket(p));
     }

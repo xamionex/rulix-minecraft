@@ -8,6 +8,7 @@ import com.rulix.engine.*;
 import com.rulix.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -33,10 +34,12 @@ public class RulesScreen extends Screen {
     private Rule rule;
     private Popup popup;
     private FieldEditor editor;
+    private Reference reference;
+    private FormulaForm form;
     private Tutorial tutorial;
     private final List<Button> needRule = new ArrayList<>();
     private EditBox name;
-    private Button undoButton, redoButton, testButton, logButton;
+    private Button undoButton, redoButton, testButton, logButton, formulasButton;
 
     /** Scripts as text, from the oldest. */
     private final Deque<String> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
@@ -76,6 +79,7 @@ public class RulesScreen extends Screen {
         needRule.clear();
         if (canvas == null) {
             canvas = new GraphCanvas(this, font);
+            reference = new Reference(font);
             Rule last = ClientRules.get(lastRule);
             show(last != null ? last : ClientRules.all().stream().findFirst().orElse(null));
             ClientPlayNetworking.send(new Payloads.Watch(true));
@@ -93,10 +97,15 @@ public class RulesScreen extends Screen {
         listBottom = bottom - 2 * BUTTON - 8;
 
         int x = GAP + listWidth + GAP + 1, right = width - GAP - 1, at = right;
-        for (String id : List.of("more", "test", "show_all", "redo", "undo", "add")) {
+        for (String id : List.of("formulas", "more", "test", "show_all", "redo", "undo", "add")) {
             int w = font.width(Component.translatable("rulix." + id)) + 10;
             at -= w;
             Button b = button(id, at, GAP, w, () -> pressed(id));
+            if (id.equals("formulas")) {
+                formulasButton = b;
+                at -= 2;
+                continue;
+            }
             needRule.add(b);
             if (id.equals("undo")) undoButton = b;
             if (id.equals("redo")) redoButton = b;
@@ -128,7 +137,13 @@ public class RulesScreen extends Screen {
         }
         logButton = button("log", right - pauseWidth - 44, bottom, 44, () -> showLog = !showLog);
         int top = GAP + BUTTON + 2 + TABS + 1;
-        canvas.place(x + 1, top, right - x - 1, bottom - 3 - top);
+        int side = PersonalOptions.formulas ? Math.clamp(width / 4, 110, 190) : 0;
+        canvas.place(x + 1, top, right - x - 1 - (side == 0 ? 0 : side + GAP), bottom - 3 - top);
+        if (side > 0) {
+            reference.place(right - side + 1, GAP + BUTTON + 3, side, bottom - 2 - GAP - BUTTON - 3);
+            reference.read(rule);
+            addRenderableWidget(reference.search);
+        }
         updateButtons();
         if (tutorial == null && !SetupScreen.SKIP && !PersonalOptions.tutorialDone && ClientOptions.isHost()) tutorial = createTutorial();
     }
@@ -146,7 +161,7 @@ public class RulesScreen extends Screen {
             PersonalOptions.save();
         }).add("rules", () -> new ScreenRectangle(GAP, GAP, listWidth, height - 2 * GAP))
                 .add("canvas", canvas::area).add("lines", canvas::area).add("fields", canvas::area)
-                .add("test", () -> testButton.getRectangle()).add("log", () -> logButton.getRectangle()).add("others", () -> new ScreenRectangle(GAP, height - GAP - BUTTON, (listWidth - 2) / 2, BUTTON));
+                .add("test", () -> testButton.getRectangle()).add("formulas", () -> formulasButton.getRectangle()).add("log", () -> logButton.getRectangle()).add("others", () -> new ScreenRectangle(GAP, height - GAP - BUTTON, (listWidth - 2) / 2, BUTTON));
     }
 
     private void updateButtons() {
@@ -169,6 +184,7 @@ public class RulesScreen extends Screen {
         forgetHistory();
         canvas.open(shown, null);
         if (name == null) return;
+        if (PersonalOptions.formulas) reference.read(shown);
         name.setValue(shown == null ? "" : shown.name);
         name.moveCursorToStart(false);
         updateButtons();
@@ -205,6 +221,7 @@ public class RulesScreen extends Screen {
         rule = fresh;
         forgetHistory();
         canvas.replace(fresh, function);
+        if (PersonalOptions.formulas) reference.read(fresh);
         if (!name.isFocused()) name.setValue(fresh.name);
         updateButtons();
     }
@@ -224,6 +241,7 @@ public class RulesScreen extends Screen {
         wrong.remove(rule.id);
         ClientRules.edited(rule);
         canvas.refresh();
+        if (PersonalOptions.formulas) reference.read(rule);
         updateButtons();
     }
 
@@ -291,6 +309,11 @@ public class RulesScreen extends Screen {
                 else open(starters.stream().map(n -> new Popup.Entry("", NodeList.ALL.shape(n, rule.script) == null ? n.function : NodeList.ALL.shape(n, rule.script).title(), n.id, "", () -> test(n.id))).toList(), testButton.getX(), GAP + BUTTON + 2);
             }
             case "more" -> more();
+            case "formulas" -> {
+                PersonalOptions.formulas = !PersonalOptions.formulas;
+                PersonalOptions.save();
+                rebuildWidgets();
+            }
             default -> {}
         }
     }
@@ -351,14 +374,14 @@ public class RulesScreen extends Screen {
         Script.Function f = rule.script.functions.get(tab.function);
         int y = GAP + BUTTON + 2 + TABS;
         List<Popup.Entry> entries = new ArrayList<>();
-        entries.add(new Popup.Entry(tr("function.rename"), () -> write(FieldEditor.NAME, f.name, tab.x, y, 110, text -> {
+        entries.add(new Popup.Entry(tr("function.rename"), () -> write(FieldEditor.NAME, "", f.name, tab.x, y, text -> {
             String name = identifier(text);
             if (name.isEmpty() || NodeList.ALL.functions.containsKey(name) || rule.script.functions.values().stream().anyMatch(o -> o != f && o.name.equals(name))) say(tr("function.taken"));
             else f.name = name;
             canvas.refresh();
             edited();
         })));
-        entries.add(new Popup.Entry("", tr("function.add_value"), "", tr("function.add_value.description"), () -> write(FieldEditor.NAME, "", tab.x, y, 110, text -> {
+        entries.add(new Popup.Entry("", tr("function.add_value"), "", tr("function.add_value.description"), () -> write(FieldEditor.NAME, "", "", tab.x, y, text -> {
             String name = identifier(text);
             if (name.isEmpty() || f.params.contains(name) || f.params.size() >= 12) return;
             f.params.add(name);
@@ -446,16 +469,60 @@ public class RulesScreen extends Screen {
         action.run();
     }
 
-    void write(String type, String text, int x, int y, int w, Consumer<String> done) {
+    void write(String type, String title, String text, int x, int y, Consumer<String> done) {
         finishWriting();
-        editor = new FieldEditor(font, type, text, rule.script, x, y, w, done);
-        addWidget(editor.box);
-        setFocused(editor.box);
+        editor = new FieldEditor(font, type, title, text, rule.script, x, y, canvas.area(), done, this::finishWriting, () -> {
+            ScreenRectangle button = editor.insertButton();
+            formulaMenu(button.left(), button.bottom() + 2);
+        });
+        editor.widgets().forEach(this::addWidget);
+        setFocused(editor.box());
     }
 
     private void stopWriting() {
-        if (editor != null) removeWidget(editor.box);
+        closeForm();
+        if (editor != null) editor.widgets().forEach(this::removeWidget);
         editor = null;
+    }
+
+    /** All formulas, to put one where the cursor is. */
+    private void formulaMenu(double x, double y) {
+        List<Popup.Entry> entries = new ArrayList<>();
+        for (Reference.Item item : Reference.formulas(rule.script)) entries.add(new Popup.Entry(item.group(), item.title(), "", item.doc(), () -> insert(item)));
+        open(entries, x, y);
+    }
+
+    /** Asks for the values first, if it needs some. */
+    private void insert(Reference.Item item) {
+        closeForm();
+        if (item.params() == null || item.params().isEmpty()) {
+            editor.insert(item.formula() + (item.params() == null ? "" : "()"), null);
+            setFocused(editor.box());
+            return;
+        }
+        form = new FormulaForm(font, item, rule.script, width, height, (formula, replace) -> {
+            closeForm();
+            editor.insert(formula, replace);
+        }, this::closeForm);
+        form.widgets().forEach(this::addWidget);
+        setFocused(form.boxes.getFirst());
+    }
+
+    private void closeForm() {
+        if (form == null) return;
+        form.widgets().forEach(this::removeWidget);
+        form = null;
+        if (editor != null) setFocused(editor.box());
+    }
+
+    /** Something in the list of formulas was chosen. */
+    private void use(Reference.Item item) {
+        if (item == null || rule == null || !ClientRules.canEdit(rule)) return;
+        if (editor != null && editor.isLarge() && item.formula() != null) insert(item);
+        else if (item.kind() != null) {
+            finishWriting();
+            canvas.addNode(item.kind(), item.name());
+        }
     }
 
     private void finishWriting() {
@@ -476,10 +543,36 @@ public class RulesScreen extends Screen {
             if (popup.search != null && popup.search.mouseClicked(event, doubleClick)) return true;
             if (popup.isInside(mx, my)) choose(popup.clicked(event));
             else closePopup();
+            if (popup == null && form == null && editor != null) setFocused(editor.box());
+            return true;
+        }
+        if (form != null) {
+            for (AbstractWidget w : form.widgets()) {
+                if (!w.mouseClicked(event, doubleClick)) continue;
+                if (w instanceof EditBox) setFocused(w);
+                break;
+            }
+            return true;
+        }
+        // what's being written stays open, so that something can be added to it
+        if (PersonalOptions.formulas && reference.isInside(mx, my)) {
+            if (reference.search.mouseClicked(event, doubleClick)) setFocused(reference.search);
+            else use(reference.clicked(mx, my));
             return true;
         }
         if (editor != null) {
-            if (editor.box.mouseClicked(event, doubleClick)) return true;
+            if (editor.isLarge() && event.isRightMouse() && editor.box().isMouseOver(mx, my)) {
+                formulaMenu(mx, my);
+                return true;
+            }
+            for (AbstractWidget w : editor.widgets()) {
+                if (!w.mouseClicked(event, doubleClick)) continue;
+                if (editor != null && w == editor.box()) {
+                    setFocused(w);
+                    setDragging(true);
+                }
+                return true;
+            }
             finishWriting();
         }
         naming = false;
@@ -518,6 +611,10 @@ public class RulesScreen extends Screen {
             popup.dragged(event.y());
             return true;
         }
+        if (reference.isDragging()) {
+            reference.dragged(event.y());
+            return true;
+        }
         if (canvas.isDragging()) {
             canvas.mouseDragged(event);
             return true;
@@ -528,6 +625,7 @@ public class RulesScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (popup != null) popup.released();
+        reference.released();
         if (canvas.isDragging()) {
             canvas.mouseReleased(event);
             return true;
@@ -539,6 +637,9 @@ public class RulesScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double byX, double byY) {
         if (tutorialCovers() && tutorial.mouseScrolled(mx, my)) return true;
         if (popup != null) popup.scrolled(byY);
+        else if (form != null) return true;
+        else if (PersonalOptions.formulas && reference.isInside(mx, my)) reference.scrolled(byY);
+        else if (editor != null && editor.isLarge() && editor.box().isMouseOver(mx, my)) editor.box().mouseScrolled(mx, my, byX, byY);
         else if (canvas.isInside(mx, my) && !showLog) {
             finishWriting();
             canvas.mouseScrolled(mx, my, byY);
@@ -550,16 +651,31 @@ public class RulesScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         if (tutorialCovers() && editor == null && popup == null && !name.isFocused() && tutorial.keyPressed(event)) return true;
         if (popup != null) {
-            if (event.isEscape()) closePopup();
-            else if (event.isUp() || event.isDown() || event.isConfirmation()) choose(popup.keyPressed(event));
+            if (event.isEscape()) {
+                closePopup();
+                if (editor != null) setFocused(editor.box());
+            } else if (event.isUp() || event.isDown() || event.isConfirmation()) choose(popup.keyPressed(event));
             else if (popup.search != null) popup.search.keyPressed(event);
+            return true;
+        }
+        if (form != null) {
+            if (event.isEscape()) closeForm();
+            else if (event.isConfirmation()) form.finish();
+            else if (event.key() == InputConstants.KEY_TAB) setFocused(form.next(getFocused(), event.hasShiftDown()));
+            else if (getFocused() instanceof EditBox box) box.keyPressed(event);
+            return true;
+        }
+        if (PersonalOptions.formulas && getFocused() == reference.search) {
+            if (event.isEscape()) setFocused(editor == null ? null : editor.box());
+            else if (event.isConfirmation()) use(reference.first());
+            else reference.search.keyPressed(event);
             return true;
         }
         if (editor != null) {
             if (event.isEscape()) stopWriting();
-            else if (event.isConfirmation()) finishWriting();
+            else if (event.isConfirmation() && !(editor.isLarge() && event.hasShiftDown())) finishWriting();
             else if (event.key() == InputConstants.KEY_TAB) editor.complete();
-            else editor.box.keyPressed(event);
+            else editor.box().keyPressed(event);
             return true;
         }
         if (name.isFocused()) {
@@ -594,9 +710,15 @@ public class RulesScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor ctx) {
         // what's below a menu shouldn't react to the mouse
-        if (popup != null) ctx.extractWithoutMouse(() -> drawAll(ctx));
-        else drawAll(ctx);
-        if (editor != null) editor.draw(ctx);
+        if (popup != null || form != null) ctx.extractWithoutMouse(() -> {
+            drawAll(ctx);
+            if (editor != null) editor.draw(ctx);
+        });
+        else {
+            drawAll(ctx);
+            if (editor != null) editor.draw(ctx);
+        }
+        if (form != null) form.draw(ctx);
         if (popup != null) popup.draw(ctx);
         if (tutorial != null) tutorial.draw(ctx);
     }
@@ -607,6 +729,7 @@ public class RulesScreen extends Screen {
         drawList(ctx);
         drawTabs(ctx);
         canvas.draw(ctx);
+        if (PersonalOptions.formulas) reference.draw(ctx, editor != null && editor.isLarge());
         ScreenRectangle area = canvas.area();
         if (rule == null) ctx.centeredText(font, Component.translatable(ClientRules.canEdit(null) ? "rulix.empty" : "rulix.empty.others"), area.left() + area.width() / 2, area.top() + area.height() / 2 - 4, 0xFFAAAAAA);
         if (showLog) drawLog(ctx, area);

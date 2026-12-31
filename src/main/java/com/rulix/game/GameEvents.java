@@ -294,6 +294,7 @@ public final class GameEvents {
             fire("on_death", entity.level(), killer instanceof ServerPlayer ? killer : entity, values);
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((old, player, alive) -> {
+            if (Rulix.server() != null) Rulix.server().together().join(player);
             if (!alive) fire("on_respawn", player.level(), player, e -> {});
         });
         ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, from, to) -> fire("on_dimension", to, player, e -> e.with("dimension", Characters.name(to))));

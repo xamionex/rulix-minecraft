@@ -9,6 +9,8 @@
     "EffectHealthMixin",
     "EffectMixin",
     "EffectSpeedMixin",
+    "EquipmentAccessor",
+    "InventoryAccessor",
     "ItemEntityMixin",
     "ItemStackMixin",
     "LivingEntityMixin",

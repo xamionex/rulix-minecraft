@@ -57,6 +57,12 @@ public class Rulix implements ModInitializer {
         toServer.register(Payloads.RunImport.ID, Payloads.RunImport.CODEC);
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> ruleServer = new RuleServer(server));
+        ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> {
+            if (ruleServer != null) ruleServer.together().save();
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            if (ruleServer != null) ruleServer.together().save();
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> ruleServer = null);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             if (ruleServer != null) ruleServer.onJoin(handler.getPlayer());

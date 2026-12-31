@@ -51,6 +51,18 @@ public class RulixClientTest implements FabricClientGameTest {
         }
     }
 
+    private static Object call(Object of, String name) {
+        try {
+            var m = of.getClass().getDeclaredMethod(name);
+            m.setAccessible(true);
+            return m.invoke(of);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private boolean large() { return ctx.computeOnClient(c -> (Boolean) call(field(c.gui.screen(), "editor"), "isLarge")); }
+
     private static Object call(Object of, String name, String value) {
         try {
             var m = of.getClass().getDeclaredMethod(name, String.class);
@@ -360,6 +372,54 @@ public class RulixClientTest implements FabricClientGameTest {
         type("7");
         press(InputConstants.KEY_RETURN);
 
+        // Insert Formula with one value, the other one goes in as a name
+        button("Formulas");
+        button("Fit");
+        box = node("n2");
+        z = box.width() / 150.0;
+        click(box.left() + 80 * z, box.top() + (16 + 13 + 6) * z);
+        check(large(), "short values also get the large box");
+        press(InputConstants.KEY_END);
+        type(" + 0 * ");
+        button("Insert Formula");
+        check(has("popup"), "the list of formulas opened");
+        type("distance");
+        ctx.takeScreenshot("rulix_07b_formulas");
+        press(InputConstants.KEY_RETURN);
+        check(has("form"), "it asks for the values");
+        type("player()");
+        ctx.takeScreenshot("rulix_07c_form");
+        button("Insert");
+        ctx.takeScreenshot("rulix_07d_placeholder");
+        check(!has("form") && has("editor"), "back in the field");
+        // the name is selected
+        type("player()");
+        press(InputConstants.KEY_END);
+        // the same with a right-click and without any values
+        type(" + ");
+        double[] at = ctx.computeOnClient(c -> {
+            var w = (AbstractWidget) call(field(c.gui.screen(), "editor"), "box");
+            return new double[]{w.getX() + 100, w.getY() + 20};
+        });
+        click(at[0], at[1], InputConstants.MOUSE_BUTTON_RIGHT);
+        type("max_hp");
+        press(InputConstants.KEY_RETURN);
+        press(InputConstants.KEY_RETURN);
+        ScreenRectangle side = ctx.computeOnClient(c -> (ScreenRectangle) call(field(c.gui.screen(), "reference"), "area"));
+        click(side.left() + 20, side.top() + 8);
+        type("time()");
+        ctx.takeScreenshot("rulix_07e_side");
+        press(InputConstants.KEY_ESCAPE);
+        button("OK");
+        check(open().script.graph.nodes.get("n2").inputs.get("arg1").equals("7 + 0 * distance(player(), player()) + max_hp(target)"), "all of it went in: " + open().script.graph.nodes.get("n2").inputs);
+        ctx.takeScreenshot("rulix_07f_done");
+        button("Undo");
+        button("Formulas");
+        button("Fit");
+        box = node("n2");
+        z = box.width() / 150.0;
+        kill = node("n1");
+
         // pick from a list
         click(kill.left() + 90 * z, kill.top() + (16 + 6) * z);
         type("zomb");
@@ -485,14 +545,14 @@ public class RulixClientTest implements FabricClientGameTest {
         clear();
 
         for (String e : List.of("Glowing", "Regeneration", "Speed", "Saturation")) example(e + " on spawn");
-        line(on("on_respawn"), run("set_effect", "player()", "\"jump_boost\"", "1000", "-1"), run("set_effect", "player()", "\"jump_boost\"", "700", "60"), run("set_effect", "player()", "\"absorption\"", "500000000", "-1"));
+        line(on("on_respawn"), run("set_effect", "player()", "\"jump_boost\"", "1000", "-1"), run("set_effect", "player()", "\"jump_boost\"", "700", "60"), run("set_effect", "player()", "\"absorption\"", "499999999", "-1"));
         command("gamerule immediate_respawn true");
         command("kill @a");
         ctx.waitTicks(20);
         check(server(s -> player(s).isAlive() && List.of(MobEffects.GLOWING, MobEffects.REGENERATION, MobEffects.SPEED, MobEffects.SATURATION).stream().allMatch(e -> player(s).hasEffect(e) && player(s).getEffect(e).isInfiniteDuration())), "effects on respawn: " + server(s -> player(s).getActiveEffects()));
-        check(server(s -> player(s).getEffect(MobEffects.JUMP_BOOST).getAmplifier()) == 699, "a strength above 256, which replaces an even stronger one");
-        check(ctx.computeOnClient(c -> c.player.getEffect(MobEffects.JUMP_BOOST).getAmplifier()) == 699, "the player's game knows it too");
-        check(server(s -> net.minecraft.world.effect.MobEffectInstance.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, player(s).getEffect(MobEffects.JUMP_BOOST)).flatMap(t -> net.minecraft.world.effect.MobEffectInstance.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, t)).getOrThrow().getAmplifier()) == 699, "and it's saved");
+        check(server(s -> player(s).getEffect(MobEffects.JUMP_BOOST).getAmplifier()) == 700, "a strength above 256, which replaces an even stronger one");
+        check(ctx.computeOnClient(c -> c.player.getEffect(MobEffects.JUMP_BOOST).getAmplifier()) == 700, "the player's game knows it too");
+        check(server(s -> net.minecraft.world.effect.MobEffectInstance.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, player(s).getEffect(MobEffects.JUMP_BOOST)).flatMap(t -> net.minecraft.world.effect.MobEffectInstance.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, t)).getOrThrow().getAmplifier()) == 700, "and it's saved");
         check(server(s -> player(s).getAbsorptionAmount()) > 0, "the strongest absorption works: " + server(s -> player(s).getAbsorptionAmount()));
         clear();
         command("effect clear @a");
@@ -504,6 +564,9 @@ public class RulixClientTest implements FabricClientGameTest {
         check(server(s -> player(s).getHealth()) >= 10, "regeneration 1000 is fast: " + server(s -> player(s).getHealth()));
         clear();
         command("effect clear @a");
+
+        doubleJump();
+        together();
 
         // endless without a Wait
         Script endless = new Script();
@@ -527,6 +590,155 @@ public class RulixClientTest implements FabricClientGameTest {
     }
 
     // ------------------------------------------------------------------ looks
+
+    private void doubleJump() {
+        example("Double jump");
+        command("fill -6 199 -6 6 199 6 stone");
+        command("fill -6 200 -6 6 210 6 air");
+        for (int lower : new int[]{0, 2}) {
+            command("fill -6 198 -6 6 199 6 air");
+            command("fill -6 " + (199 - lower) + " -6 6 " + (199 - lower) + " 6 stone");
+            command("setblock 0 199 0 stone");
+            command("tp @a 0.5 200 0.5 0 0");
+            world.getServer().runOnServer(s -> player(s).setHealth(20));
+            ctx.waitTicks(10);
+            ctx.getInput().holdKey(o -> o.keyUp);
+            ctx.getInput().holdKeyFor(o -> o.keyJump, 2);
+            ctx.waitTicks(3);
+            ctx.getInput().holdKeyFor(o -> o.keyJump, 2);
+            double top = 0;
+            for (int i = 0; i < 15; i++) {
+                ctx.waitTick();
+                top = Math.max(top, server(s -> player(s).getY()));
+            }
+            check(top > 202.5, "jumped twice, up to " + top);
+            double far = server(s -> player(s).getZ());
+            check(far > 1.5, "and kept moving, to " + far);
+            ctx.getInput().releaseKey(o -> o.keyUp);
+            ctx.waitTicks(40);
+            check(server(s -> player(s).onGround() && Math.abs(player(s).getY() - 200 + lower) < 0.1), "landed " + lower + " lower at " + server(s -> player(s).position()));
+            check(server(s -> player(s).getHealth()) == 20, "without getting hurt: " + server(s -> player(s).getHealth()));
+            check(server(s -> player(s).getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SAFE_FALL_DISTANCE)) == 3, "falling is normal again");
+        }
+        clear();
+        command("fill -30 199 -6 30 199 6 stone");
+        command("fill -30 200 -6 30 210 6 air");
+        command("tp @a 0.5 200 0.5 0 0");
+        ctx.waitTicks(5);
+    }
+
+    /** Someone without a game of their own, who also doesn't have the mod. */
+    private static ServerPlayer second(MinecraftServer s, java.util.UUID id) {
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(id, "Second"), false);
+        ServerPlayer p = new ServerPlayer(s, s.overworld(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        s.getPlayerList().placeNewPlayer(connection, p, cookie);
+        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        p.teleportTo(3.5, 200, 0.5);
+        return p;
+    }
+
+    private static ServerPlayer second(MinecraftServer s) { return s.getPlayerList().getPlayers().stream().filter(p -> p.getName().getString().equals("Second")).findFirst().orElseThrow(); }
+
+    private void together() {
+        var apple = net.minecraft.world.item.Items.APPLE;
+        var stick = net.minecraft.world.item.Items.STICK;
+        var helmet = net.minecraft.world.item.Items.IRON_HELMET;
+        var id = java.util.UUID.randomUUID();
+        command("clear @a");
+        world.getServer().runOnServer(s -> {
+            second(s, id);
+            player(s).getInventory().setItem(0, new net.minecraft.world.item.ItemStack(apple, 5));
+            second(s).getInventory().setItem(0, new net.minecraft.world.item.ItemStack(stick, 3));
+            second(s).setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(helmet));
+        });
+        ctx.waitTicks(3);
+
+        example("Shared inventory");
+        ctx.waitTicks(25);
+        check(server(s -> player(s).getInventory().countItem(apple) == 5 && player(s).getInventory().countItem(stick) == 3 && second(s).getInventory().countItem(apple) == 5 && second(s).getInventory().countItem(stick) == 3), "both have the items of both");
+        check(ctx.computeOnClient(c -> c.player.getInventory().countItem(stick)) == 3, "the player's game shows them");
+        check(ctx.computeOnClient(c -> c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).is(helmet)), "and the helmet");
+        world.getServer().runOnServer(s -> second(s).getInventory().removeItem(0, 2));
+        check(server(s -> player(s).getInventory().countItem(apple)) == 3, "what one uses is gone for both");
+        // leaving and coming back must not bring back an old copy
+        world.getServer().runOnServer(s -> s.getPlayerList().remove(second(s)));
+        world.getServer().runOnServer(s -> player(s).getInventory().removeItem(0, 1));
+        world.getServer().runOnServer(s -> second(s, id));
+        ctx.waitTicks(3);
+        check(server(s -> player(s).getInventory().countItem(apple) == 2 && second(s).getInventory().countItem(apple) == 2), "coming back doesn't copy items");
+        world.getServer().runOnServer(s -> s.saveEverything(true, true, true));
+        check(server(s -> java.nio.file.Files.exists(s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("rulix/shared_inventory.dat"))), "it's saved");
+        check(server(s -> {
+            var again = new com.rulix.game.Together(s, s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("rulix/shared_inventory.dat"));
+            var items = (List<?>) field(again, "items");
+            return ((net.minecraft.world.item.ItemStack) items.get(0)).getCount() == 2 && ((java.util.Set<?>) field(again, "members")).size() == 2;
+        }), "and can be read again");
+        // nothing hurts players until their game has loaded
+        ctx.waitTicks(65);
+        world.getServer().runOnServer(s -> second(s).kill(s.overworld()));
+        ctx.waitTicks(2);
+        check(server(s -> player(s).getInventory().isEmpty()), "if one dies, everything drops");
+        world.getServer().runOnServer(s -> {
+            s.getPlayerList().remove(second(s));
+            second(s, java.util.UUID.randomUUID());
+        });
+        clear();
+        ctx.waitTicks(65);
+        world.getServer().runOnServer(s -> second(s).getInventory().setItem(5, new net.minecraft.world.item.ItemStack(stick)));
+        check(server(s -> player(s).getInventory().getItem(5).isEmpty()), "it ends with the rule");
+        command("kill @e[type=item]");
+
+        example("Shared food");
+        world.getServer().runOnServer(s -> {
+            player(s).getFoodData().setFoodLevel(10);
+            second(s).getFoodData().setFoodLevel(10);
+        });
+        ctx.waitTicks(25);
+        world.getServer().runOnServer(s -> {
+            player(s).getFoodData().eat(6, 0.5f);
+            second(s).getFoodData().setFoodLevel(9);
+        });
+        ctx.waitTicks(3);
+        check(server(s -> player(s).getFoodData().getFoodLevel() == 15 && second(s).getFoodData().getFoodLevel() == 15), "10 + 6 - 1 food for both: " + server(s -> player(s).getFoodData().getFoodLevel() + " and " + second(s).getFoodData().getFoodLevel()));
+        clear();
+
+        example("Shared pain");
+        world.getServer().runOnServer(s -> {
+            player(s).setHealth(20);
+            second(s).setHealth(20);
+        });
+        ctx.waitTicks(65);
+        world.getServer().runOnServer(s -> player(s).hurtServer(s.overworld(), s.overworld().damageSources().generic(), 5));
+        ctx.waitTicks(3);
+        check(server(s -> player(s).getHealth() == 15 && second(s).getHealth() == 15), "the same pain: " + server(s -> player(s).getHealth() + " and " + second(s).getHealth()));
+        clear();
+
+        example("Must stay close to each other");
+        world.getServer().runOnServer(s -> second(s).teleportTo(14.5, 200, 0.5));
+        ctx.waitTicks(40);
+        double apart = server(s -> (double) player(s).distanceTo(second(s)));
+        check(apart < 9 && apart > 5, "the chain pulled them together, now " + apart);
+        command("tp Second 7 200 0.5 90 0");
+        command("tp @a[name=!Second] 0.5 200 0.5 -90 10");
+        ctx.waitTicks(12);
+        ctx.takeScreenshot("rulix_52_chain");
+        // walking away from the other one
+        command("execute as @a[name=!Second] at @s run tp @s ~ ~ ~ 90 0");
+        ctx.getInput().holdKeyFor(o -> o.keyUp, 60);
+        double most = server(s -> (double) player(s).distanceTo(second(s)));
+        check(most < 11, "it holds, now " + most);
+        world.getServer().runOnServer(s -> second(s).teleportTo(300, 200, 0.5));
+        ctx.waitTicks(5);
+        check(server(s -> (double) player(s).distanceTo(second(s))) < 10, "much too far away teleports back");
+        clear();
+        world.getServer().runOnServer(s -> s.getPlayerList().remove(second(s)));
+        world.getServer().runOnServer(s -> player(s).setHealth(20));
+        command("tp @a 0.5 200 0.5 0 0");
+        command("clear @a");
+        ctx.waitTicks(5);
+    }
 
     /** Pictures for the README. */
     private void pictures() {

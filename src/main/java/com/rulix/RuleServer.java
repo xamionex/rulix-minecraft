@@ -9,6 +9,7 @@ import com.rulix.engine.Validator;
 import com.rulix.game.Characters;
 import com.rulix.game.GameEvents;
 import com.rulix.game.GameFunctions;
+import com.rulix.game.Together;
 import com.rulix.net.Payloads;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -33,6 +34,7 @@ public final class RuleServer implements Engine.Host {
     private final MinecraftServer server;
     private final Storage storage;
     private final Engine engine = new Engine(this);
+    private final Together together;
     private final Map<String, Rule> rules = new LinkedHashMap<>();
     private final int[] options;
     /** Players who have the rules open. */
@@ -46,7 +48,8 @@ public final class RuleServer implements Engine.Host {
         this.storage = new Storage(worldFolder().resolve(Storage.FOLDER));
         this.options = storage.loadOptions();
         GameEvents.reset();
-        GameFunctions.register(engine, server, this::log);
+        this.together = new Together(server, worldFolder().resolve(Storage.FOLDER).resolve("shared_inventory.dat"));
+        GameFunctions.register(engine, server, together, this::log);
         if (!engine.missing().isEmpty()) Rulix.LOGGER.error("These nodes don't do anything: {}", engine.missing());
         engine.setEnabled(is(RuleOption.RULES_ON));
         for (Rule rule : storage.load()) {
@@ -61,6 +64,8 @@ public final class RuleServer implements Engine.Host {
     public MinecraftServer server() { return server; }
 
     public Engine engine() { return engine; }
+
+    public Together together() { return together; }
 
     public Collection<Rule> rules() { return rules.values(); }
 
@@ -116,6 +121,7 @@ public final class RuleServer implements Engine.Host {
     public void onJoin(ServerPlayer player) {
         sendOptions(player);
         for (Rule rule : rules.values()) send(player, sync(rule, Payloads.SERVER));
+        together.join(player);
         GameEvents.joined(player);
     }
 
@@ -132,6 +138,7 @@ public final class RuleServer implements Engine.Host {
     public void tick() {
         GameEvents.tick(this);
         engine.tick();
+        together.tick();
         if (server.getTickCount() % LIVE_EVERY != 0) return;
         Engine.Report report = engine.takeReport();
         List<String> now = engine.stopped().entrySet().stream().map(e -> e.getKey() + "\n" + e.getValue()).toList();

@@ -50,7 +50,7 @@
       {"name": "teleport", "title": "Teleport", "params": [["target", "character", "player()"], ["x", "number", "0"], ["y", "number", "100"], ["z", "number", "0"]], "returns": false, "doc": "Moves someone to a place right away."},
       {"name": "push", "title": "Push", "params": [["target", "character", "target"], ["x", "number", "0"], ["y", "number", "1"], ["z", "number", "0"]], "returns": false, "doc": "Pushes someone in a direction. 1 upwards is about 5 blocks high."},
       {"name": "push_forward", "title": "Push Forward", "params": [["target", "character", "player()"], ["speed", "number", "1.5"]], "returns": false, "doc": "Pushes someone to where they look. A negative speed pushes them back."},
-      {"name": "set_effect", "title": "Give Effect", "params": [["target", "character", "player()"], ["effect", "effect", "\"speed\""], ["strength", "number", "1"], ["seconds", "number", "10"]], "returns": false, "doc": "Gives someone an effect, instead of the one of this kind they have. Strength 2 is like Speed II, and there is no limit. With -1 seconds it lasts until they die."},
+      {"name": "set_effect", "title": "Give Effect", "params": [["target", "character", "player()"], ["effect", "effect", "\"speed\""], ["strength", "number", "0"], ["seconds", "number", "10"]], "returns": false, "doc": "Gives someone an effect, instead of the one of this kind they have. Strength counts from 0 like in commands, so 0 is Speed I and 1 is Speed II, and there is no limit. With -1 seconds it lasts until they die, and 0 seconds takes it away."},
       {"name": "clear_effects", "title": "Clear Effects", "params": [["target", "character", "player()"]], "returns": false, "doc": "Takes away all effects."},
       {"name": "set_fire", "title": "Set on Fire", "params": [["target", "character", "target"], ["seconds", "number", "5"]], "returns": false, "doc": "Sets someone on fire. 0 puts the fire out."},
       {"name": "set_attribute", "title": "Set Attribute", "params": [["target", "character", "player()"], ["attribute", "attribute", "\"scale\""], ["value", "number", "1"]], "returns": false, "doc": "Changes something about a character, like its size, speed, gravity or maximum health. It stays that way until a rule changes it again."},
@@ -94,6 +94,11 @@
       {"name": "level", "title": "Level", "params": [["player", "character", "player()"]], "returns": true, "doc": "The experience level of a player."},
       {"name": "food", "title": "Food", "params": [["player", "character", "player()"]], "returns": true, "doc": "How full a player is, from 0 to 20."},
       {"name": "set_food", "title": "Set Food", "params": [["player", "character", "player()"], ["food", "number", "20"]], "returns": false, "doc": "Sets how full a player is, from 0 to 20."}
+    ],
+    "Together": [
+      {"name": "share_inventory", "title": "Share Inventory", "params": [], "returns": false, "doc": "All players have the same items, armor included. It goes on for 3 seconds, so run it every second. When it ends, everyone keeps what is in it."},
+      {"name": "share_food", "title": "Share Food", "params": [], "returns": false, "doc": "All players have the same hunger bar. It goes on for 3 seconds, so run it every second."},
+      {"name": "chain", "title": "Chain Together", "params": [["characters", "list", "player_list()"], ["blocks", "number", "8"], ["visible", "bool", "true"]], "returns": false, "doc": "Holds each one in the list to the next one, like with a chain of this length. Run it every tick. Whoever is much too far away is teleported back, but it doesn't reach into another dimension. Sneak on the ground to hold someone who fell down."}
     ],
     "World": [
       {"name": "set_block", "title": "Set Block", "params": [["block", "block", "\"stone\""], ["x", "number", "x_of(player())"], ["y", "number", "y_of(player())"], ["z", "number", "z_of(player())"]], "returns": false, "doc": "Replaces the block at this place. Use air for nothing. Details go in brackets, like oak_log[axis=x]."},
