@@ -1,5 +1,6 @@
 package com.rulix;
 
+import com.rulix.compat.Compat;
 import com.rulix.engine.Engine;
 import com.rulix.engine.Event;
 import com.rulix.engine.Rule;
@@ -17,7 +18,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -105,7 +105,7 @@ public final class RuleServer implements Engine.Host {
 
     /** Only the host of a world and operators can change the options, and always all rules. */
     public boolean isHost(ServerPlayer player) {
-        return server.isSingleplayerOwner(player.nameAndId()) || player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+        return Compat.isHost(player, server);
     }
 
     private void sendOptions(ServerPlayer player) { send(player, new Payloads.Options(options.clone(), isHost(player))); }
@@ -166,7 +166,7 @@ public final class RuleServer implements Engine.Host {
 
     /** Their game shows the change already, so it has to go back to what the rule really is. */
     private void refuse(ServerPlayer player, String id, String why) {
-        player.sendOverlayMessage(Component.literal(why).withStyle(ChatFormatting.RED));
+        Compat.overlay(player, Component.literal(why).withStyle(ChatFormatting.RED));
         Rule rule = rules.get(id);
         send(player, rule == null ? new Payloads.RemoveRule(id) : sync(rule, Payloads.SERVER));
     }

@@ -2,7 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.rulix.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_${java}",
   "mixins": [
     "BlockItemMixin",
     "EffectDetailsMixin",
@@ -14,7 +14,8 @@
     "ItemEntityMixin",
     "ItemStackMixin",
     "LivingEntityMixin",
-    "ServerLevelMixin"
+    "ServerLevelMixin",
+    "ServerPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

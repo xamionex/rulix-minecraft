@@ -1,10 +1,12 @@
 package com.rulix.client;
 
+import com.rulix.client.compat.ClientCompat;
+import com.rulix.client.compat.Graphics;
+import com.rulix.client.compat.ModScreen;
 import com.rulix.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -14,7 +16,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 /** Brings over the rules of other worlds. */
-public class ImportScreen extends Screen {
+public class ImportScreen extends ModScreen {
     private final Screen parent;
     private List<Payloads.Source> sources;
     private Payloads.ImportDone done;
@@ -50,12 +52,11 @@ public class ImportScreen extends Screen {
             addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose()).bounds(width / 2 - 100, height - 28, 200, 20).build());
             return;
         }
-        CycleButton<Integer> world = addRenderableWidget(CycleButton.<Integer>builder(i -> Component.literal(sources.get(i).world() + (sources.get(i).current() ? " (this world)" : "")), chosen)
-                .withValues(IntStream.range(0, sources.size()).boxed().toList())
-                .create(x, y, 310, 20, Component.translatable("rulix.import.world"), (b, value) -> {
-                    chosen = value;
-                    rebuildWidgets();
-                }));
+        List<Integer> all = IntStream.range(0, sources.size()).boxed().toList();
+        AbstractWidget world = addRenderableWidget(ClientCompat.choice(i -> Component.literal(sources.get(i).world() + (sources.get(i).current() ? " (this world)" : "")), chosen, all, x, y, 310, Component.translatable("rulix.import.world"), value -> {
+            chosen = value;
+            rebuildWidgets();
+        }));
         world.active = !running;
         Button start = addRenderableWidget(Button.builder(Component.translatable("rulix.import.start"), b -> {
             running = true;
@@ -75,8 +76,8 @@ public class ImportScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx) {
-        super.extractRenderState(ctx);
+    protected void draw(Graphics ctx) {
+        super.draw(ctx);
         ctx.centeredText(font, title, width / 2, 14, 0xFFFFFFFF);
         int y = height / 2 - 14;
         for (FormattedCharSequence line : font.split(text(), 310)) {
@@ -86,7 +87,7 @@ public class ImportScreen extends Screen {
     }
 
     @Override
-    public void onClose() { minecraft.gui.setScreen(parent); }
+    public void onClose() { ClientCompat.open(parent); }
 
     /** The host has to keep running to read the files. */
     @Override

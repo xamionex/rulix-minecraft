@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(ItemEntity.class)
 public abstract class ItemEntityMixin {
     @WrapOperation(method = "playerTouch", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;take(Lnet/minecraft/world/entity/Entity;I)V"))
-    private void rulix$pickedUp(Player player, Entity entity, int count, Operation<Void> original, @Local(name = "item") Item item) {
+    private void rulix$pickedUp(Player player, Entity entity, int count, Operation<Void> original, @Local Item item) {
         original.call(player, entity, count);
         // the stack can be empty by now, but it was this item
         GameEvents.pickedUp(player, Characters.name(BuiltInRegistries.ITEM, item), count);

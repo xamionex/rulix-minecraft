@@ -1,6 +1,9 @@
 package com.rulix.game;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.rulix.compat.Compat;
+import com.rulix.compat.Movement;
+import com.rulix.compat.Names;
 import com.rulix.engine.Engine;
 import com.rulix.engine.RuleException;
 import com.rulix.engine.Run;
@@ -19,10 +22,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.*;
@@ -128,7 +129,7 @@ public final class GameFunctions {
 
     private static <T> Holder<T> thing(Registry<T> registry, Val name, String what) {
         Identifier id = Identifier.tryParse(name.string());
-        Optional<Holder.Reference<T>> found = id == null ? Optional.empty() : registry.get(id);
+        Optional<Holder.Reference<T>> found = id == null ? Optional.empty() : Names.find(registry, id);
         return found.orElseThrow(() -> new RuleException("there is no " + what + " called " + name.display()));
     }
 
@@ -159,7 +160,7 @@ public final class GameFunctions {
             ServerLevel level = level(run);
             EntityType<?> type = thing(BuiltInRegistries.ENTITY_TYPE, a[0], "mob").value();
             Vec3 at = loaded(level, a, 1);
-            Entity entity = type.canSummon() && type != EntityTypes.PLAYER ? type.create(level, EntitySpawnReason.EVENT) : null;
+            Entity entity = type.canSummon() && type != EntityTypes.PLAYER ? Compat.create(type, level) : null;
             if (entity == null) throw new RuleException(a[0].display() + " can't be spawned");
             entity.snapTo(at.x, at.y, at.z, level.getRandom().nextFloat() * 360, 0);
             if (entity instanceof Mob mob) mob.finalizeSpawn(level, level.getCurrentDifficultyAt(entity.blockPosition()), EntitySpawnReason.EVENT, null);
@@ -183,7 +184,7 @@ public final class GameFunctions {
             run.cost(150);
             ServerLevel level = level(run);
             Vec3 at = loaded(level, a, 0);
-            LightningBolt bolt = EntityTypes.LIGHTNING_BOLT.create(level, EntitySpawnReason.EVENT);
+            LightningBolt bolt = Compat.create(EntityTypes.LIGHTNING_BOLT, level);
             if (bolt == null) return null;
             bolt.snapTo(at);
             bolt.setVisualOnly(a[3].truthy());
@@ -242,7 +243,7 @@ public final class GameFunctions {
             entity(a[0], entity -> {
                 if (!(entity instanceof ServerPlayer) && !level.isLoaded(BlockPos.containing(at))) throw new RuleException("this place is too far away from everyone");
                 entity.stopRiding();
-                entity.teleportTo(level, at.x, at.y, at.z, Set.of(), entity.getYRot(), entity.getXRot(), true);
+                Compat.teleport(entity, level, at.x, at.y, at.z);
             });
             return null;
         });
@@ -340,7 +341,8 @@ public final class GameFunctions {
         });
         e.handle("distance", (a, run) -> Val.of(need(a[0]).position().distanceTo(need(a[1]).position())));
         e.handle("is_sneaking", (a, run) -> Val.of(need(a[0]).isShiftKeyDown()));
-        e.handle("on_ground", (a, run) -> Val.of(need(a[0]).onGround()));
+        // the server can think that players have landed a tick before they do, and then they haven't been hurt by it yet
+        e.handle("on_ground", (a, run) -> Val.of(need(a[0]).onGround() && need(a[0]).fallDistance <= 0));
         e.handle("in_water", (a, run) -> Val.of(need(a[0]).isInWater()));
         e.handle("on_fire", (a, run) -> Val.of(need(a[0]).isOnFire()));
         e.handle("dimension", (a, run) -> Val.of(Characters.name(need(a[0]).level())));
@@ -417,7 +419,7 @@ public final class GameFunctions {
             ServerLevel level = level(run);
             BlockState state;
             try {
-                state = BlockStateParser.parseForBlock(level.registryAccess().lookupOrThrow(Registries.BLOCK), a[0].string(), false).blockState();
+                state = BlockStateParser.parseForBlock(level.registryAccess().lookupOrThrow(Registries.BLOCK), Names.block(BuiltInRegistries.BLOCK, a[0].string()), false).blockState();
             } catch (CommandSyntaxException ex) {
                 throw new RuleException("there is no block called " + a[0].display());
             }
@@ -435,20 +437,19 @@ public final class GameFunctions {
             if (level.getBlockState(pos).getDestroySpeed(level, pos) >= 0) level.destroyBlock(pos, a[3].truthy(), starter(run), 512);
             return null;
         });
-        e.handle("time_of_day", (a, run) -> Val.of(Math.floorMod(server.overworld().getOverworldClockTime(), 24000L)));
+        e.handle("time_of_day", (a, run) -> Val.of(Math.floorMod(Compat.time(server), 24000L)));
         e.handle("set_time", (a, run) -> {
-            long now = server.overworld().getOverworldClockTime(), wanted = Math.floorMod(Math.round(a[0].finite()), 24000L);
-            var clock = server.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
-            server.overworld().clockManager().setTotalTicks(clock, now + Math.floorMod(wanted - now, 24000L));
+            long now = Compat.time(server), wanted = Math.floorMod(Math.round(a[0].finite()), 24000L);
+            Compat.setTime(server, now + Math.floorMod(wanted - now, 24000L));
             return null;
         });
-        e.handle("weather", (a, run) -> Val.of(server.getWeatherData().isThundering() && server.getWeatherData().isRaining() ? "thunder" : server.getWeatherData().isRaining() ? "rain" : "clear"));
+        e.handle("weather", (a, run) -> Val.of(!Compat.isRaining(server) ? "clear" : Compat.isThundering(server) ? "thunder" : "rain"));
         e.handle("set_weather", (a, run) -> {
             int ticks = ticks(a[1]);
             switch (a[0].string()) {
-                case "clear" -> server.setWeatherParameters(ticks, 0, false, false);
-                case "rain" -> server.setWeatherParameters(0, ticks, true, false);
-                case "thunder" -> server.setWeatherParameters(0, ticks, true, true);
+                case "clear" -> Compat.setWeather(server, ticks, 0, false, false);
+                case "rain" -> Compat.setWeather(server, 0, ticks, true, false);
+                case "thunder" -> Compat.setWeather(server, 0, ticks, true, true);
                 default -> throw new RuleException("the weather can be clear, rain or thunder");
             }
             return null;
@@ -458,14 +459,14 @@ public final class GameFunctions {
             ServerPlayer player = starter(run);
             CommandSourceStack source = server.createCommandSourceStack().withLevel(level(run)).withSuppressedOutput();
             if (player != null) source = source.withEntity(player).withLevel((ServerLevel) player.level()).withPosition(player.position()).withRotation(player.getRotationVector());
-            server.getCommands().performPrefixedCommand(source.withPermission(LevelBasedPermissionSet.GAMEMASTER), a[0].string());
+            server.getCommands().performPrefixedCommand(Compat.asOperator(source), a[0].string());
             return null;
         });
     }
 
     private void screen(Engine e) {
         e.handle("message", (a, run) -> {
-            player(a[0], p -> p.sendOverlayMessage(text(a[1])));
+            player(a[0], p -> Compat.overlay(p, text(a[1])));
             return null;
         });
         e.handle("title", (a, run) -> {
@@ -491,7 +492,7 @@ public final class GameFunctions {
             // resource packs can have sounds that the game doesn't know
             Identifier id = Identifier.tryParse(a[1].string());
             if (id == null) throw new RuleException("there is no sound called " + a[1].display());
-            Holder<SoundEvent> sound = BuiltInRegistries.SOUND_EVENT.get(id).<Holder<SoundEvent>>map(h -> h).orElseGet(() -> Holder.direct(SoundEvent.createVariableRangeEvent(id)));
+            Holder<SoundEvent> sound = Compat.holder(BuiltInRegistries.SOUND_EVENT, id).<Holder<SoundEvent>>map(h -> h).orElseGet(() -> Holder.direct(SoundEvent.createVariableRangeEvent(id)));
             float volume = (float) Math.clamp(a[2].finite(), 0, 10), pitch = (float) Math.clamp(a[3].finite(), 0.5, 2);
             entity(a[0], entity -> entity.level().playSound(null, entity.getX(), entity.getY(), entity.getZ(), sound, SoundSource.PLAYERS, volume, pitch));
             return null;
@@ -535,7 +536,7 @@ public final class GameFunctions {
         entity.damageCooldownTime = 0;
         damaging++;
         try {
-            entity.hurtServer((ServerLevel) entity.level(), source(run, entity), amount);
+            Compat.hurt(entity, source(run, entity), amount);
         } finally {
             damaging--;
         }
@@ -543,10 +544,10 @@ public final class GameFunctions {
 
     private void kill(Run run, Entity entity) {
         ServerPlayer player = starter(run);
-        if (player != null && player != entity && entity instanceof LivingEntity living) living.setLastHurtByPlayer(player, 100);
+        if (player != null && player != entity && entity instanceof LivingEntity living) Compat.creditTo(living, player);
         damaging++;
         try {
-            entity.kill((ServerLevel) entity.level());
+            Compat.kill(entity);
         } finally {
             damaging--;
         }
@@ -558,7 +559,7 @@ public final class GameFunctions {
     private static void push(Entity entity, Vec3 by) {
         Vec3 now = entity.getDeltaMovement();
         // the server doesn't keep how fast they walk, and they would stop in the air
-        if (entity instanceof ServerPlayer p) now = new Vec3(p.getKnownMovement().x, now.y, p.getKnownMovement().z);
+        if (entity instanceof ServerPlayer p) now = new Vec3(Movement.of(p).x, now.y, Movement.of(p).z);
         entity.setDeltaMovement(now.add(by));
         entity.needsSync = true;
         if (entity instanceof ServerPlayer p) p.connection.send(new ClientboundSetEntityMotionPacket(p));

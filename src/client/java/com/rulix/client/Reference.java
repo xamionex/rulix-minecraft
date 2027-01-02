@@ -1,13 +1,14 @@
 package com.rulix.client;
 
+import com.rulix.client.compat.Graphics;
 import com.rulix.client.style.Styles;
 import com.rulix.engine.Node;
 import com.rulix.engine.NodeList;
 import com.rulix.engine.Rule;
 import com.rulix.engine.Script;
 import com.rulix.engine.Validator;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
@@ -40,7 +41,7 @@ final class Reference {
     Reference(Font font) {
         this.font = font;
         search = new EditBox(font, 0, 0, 100, SEARCH, Component.translatable("rulix.search"));
-        search.setHint(Component.translatable("rulix.search"));
+        search.setHint(Component.translatable("rulix.search").withStyle(ChatFormatting.DARK_GRAY));
         search.setResponder(text -> {
             scroll = 0;
             layout();
@@ -139,7 +140,7 @@ final class Reference {
 
     void scrolled(double by) { scrollTo(scroll - (int) Math.signum(by) * 4); }
 
-    void draw(GuiGraphicsExtractor ctx, boolean writing) {
+    void draw(Graphics ctx, boolean writing) {
         int top = listTop(), bottom = y + height, visible = visible();
         ctx.fill(x, top, x + width, bottom, Styles.panel(0xD0101014));
         ctx.outline(x, top, width, bottom - top, Styles.line(0xFF55555F));

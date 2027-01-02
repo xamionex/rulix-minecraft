@@ -1,9 +1,10 @@
 package com.rulix.client;
 
+import com.rulix.client.compat.ClientCompat;
+import com.rulix.client.compat.Graphics;
 import com.rulix.client.mixin.TextAreaAccessor;
 import com.rulix.engine.*;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -11,7 +12,6 @@ import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.components.Whence;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -69,7 +69,7 @@ final class FieldEditor {
         int width = Math.min(280, room.width() - 12), height = 4 * 9 + 8;
         int left = Math.clamp(x - 4, room.left() + 6, Math.max(room.left() + 6, room.right() - width - 6));
         int top = Math.clamp(y, room.top() + TITLE + 6, Math.max(room.top() + TITLE + 6, room.bottom() - height - BUTTON - 30));
-        large = MultiLineEditBox.builder().setX(left).setY(top).build(font, width, height, Component.translatable("rulix.field"));
+        large = ClientCompat.textArea(font, left, top, width, height, Component.translatable("rulix.field"));
         large.setCharacterLimit(Expr.MAX_LENGTH);
         large.setValue(text);
         select(0, text.length());
@@ -141,16 +141,16 @@ final class FieldEditor {
         if (!text.equals(before) && !text.isEmpty()) done.accept(text);
     }
 
-    void draw(GuiGraphicsExtractor ctx) {
+    void draw(Graphics ctx) {
         ctx.nextStratum();
         if (large == null) {
-            small.extractRenderState(ctx);
+            ctx.widget(small);
             return;
         }
         int left = large.getX() - 1, top = large.getY() - TITLE;
-        TooltipRenderUtil.extractTooltipBackground(ctx, left, top, large.getWidth() + 2, large.getHeight() + TITLE + BUTTON + 3, null);
+        ctx.tooltipBackground(left, top, large.getWidth() + 2, large.getHeight() + TITLE + BUTTON + 3);
         ctx.text(font, Look.cut(font, title, large.getWidth() - 4), left + 2, top + 1, 0xFFFFFFFF, false);
-        for (AbstractWidget w : widgets()) w.extractRenderState(ctx);
+        for (AbstractWidget w : widgets()) ctx.widget(w);
         if (words.isEmpty() && problem == null) return;
         left = large.getX() + 4;
         top = large.getY() + large.getHeight() + BUTTON + 11;
@@ -158,7 +158,7 @@ final class FieldEditor {
         var lines = problem == null ? List.<net.minecraft.util.FormattedCharSequence>of() : font.split(Component.literal(problem), 220);
         for (Word w : words) width = Math.max(width, font.width(w.shown));
         left = Math.max(4, Math.min(left, ctx.guiWidth() - width - 6));
-        TooltipRenderUtil.extractTooltipBackground(ctx, left, top, width, (words.size() + lines.size()) * 10, null);
+        ctx.tooltipBackground(left, top, width, (words.size() + lines.size()) * 10);
         for (int i = 0; i < words.size(); i++) ctx.text(font, words.get(i).shown, left, top + 1 + i * 10, i == 0 ? 0xFFFFFFFF : 0xFFAAAAAA, false);
         for (int i = 0; i < lines.size(); i++) ctx.text(font, lines.get(i), left, top + 1 + (words.size() + i) * 10, 0xFFFF7070, false);
     }

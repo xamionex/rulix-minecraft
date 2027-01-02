@@ -1,45 +1,20 @@
 package com.rulix.client;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import it.unimi.dsi.fastutil.floats.FloatArrayList;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
+import com.rulix.client.compat.Graphics;
+import com.rulix.client.compat.Quads;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import org.joml.Matrix3x2f;
-import org.jspecify.annotations.Nullable;
 
 /** Curves and circles, which the game can't draw itself. Many of them are drawn at once. */
-final class Shapes implements GuiElementRenderState {
+final class Shapes {
     /** Points of a circle, which are drawn in pairs. */
     private static final int CORNERS = 16;
 
-    private final Matrix3x2f pose;
-    private final @Nullable ScreenRectangle scissor, bounds;
-    /** Four corners with two positions each, and one color. */
-    private final FloatArrayList corners = new FloatArrayList();
-    private final IntArrayList colors = new IntArrayList();
-
-    private Shapes(Matrix3x2f pose, @Nullable ScreenRectangle scissor, ScreenRectangle area) {
-        this.pose = pose;
-        this.scissor = scissor;
-        this.bounds = scissor == null ? area : scissor.intersection(area);
-    }
+    private final Quads quads = new Quads();
 
     /** @param area where all of them are, in pixels of the GUI */
-    static Shapes start(GuiGraphicsExtractor ctx, ScreenRectangle area) {
-        Shapes shapes = new Shapes(new Matrix3x2f(ctx.pose()), ctx.scissorStack.peek(), area);
-        if (shapes.bounds != null) ctx.guiRenderState.addGuiElement(shapes);
-        return shapes;
-    }
+    void draw(Graphics ctx, ScreenRectangle area) { quads.draw(ctx.vanilla(), area); }
 
-    /** The corners have to go around against the clock, or nothing is drawn. */
-    private void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int color) {
-        for (float f : new float[]{x0, y0, x1, y1, x2, y2, x3, y3}) corners.add(f);
-        colors.add(color);
-    }
+    private void quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, int color) { quads.add(x0, y0, color, x1, y1, color, x2, y2, color, x3, y3, color); }
 
     /** @param points x and y of each */
     void curve(float[] points, float thickness, int color) {
@@ -63,14 +38,4 @@ final class Shapes implements GuiElementRenderState {
             quad(x, y, at[0], at[1], at[2], at[3], at[4], at[5], color);
         }
     }
-
-    @Override
-    public void buildVertices(VertexConsumer vc) {
-        for (int i = 0; i < corners.size(); i += 2) vc.addVertexWith2DPose(pose, corners.getFloat(i), corners.getFloat(i + 1)).setColor(colors.getInt(i / 8));
-    }
-
-    @Override public GuiPipeline pipeline() { return GuiPipeline.DEFAULT; }
-    @Override public TextureSetup textureSetup() { return TextureSetup.noTexture(); }
-    @Override public @Nullable ScreenRectangle scissorArea() { return scissor; }
-    @Override public @Nullable ScreenRectangle bounds() { return bounds; }
 }

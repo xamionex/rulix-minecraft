@@ -2,12 +2,15 @@ package com.rulix.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.rulix.RuleOption;
+import com.rulix.client.compat.ClientCompat;
+import com.rulix.client.compat.Graphics;
+import com.rulix.client.compat.Input;
+import com.rulix.client.compat.ModScreen;
 import com.rulix.client.style.Styles;
 import com.rulix.client.style.Tutorial;
 import com.rulix.engine.*;
 import com.rulix.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -23,7 +26,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /** The rules of this world: a list on the left, and the nodes of one of them on the right. */
-public class RulesScreen extends Screen {
+public class RulesScreen extends ModScreen {
     private static final int GAP = 4, BUTTON = 16, ROW = 14, TABS = 13, MAX_UNDO = 100;
 
     /** The one that was open last, to come back to it. */
@@ -87,9 +90,9 @@ public class RulesScreen extends Screen {
         listWidth = Math.clamp(width / 4, 106, 150);
         int half = (listWidth - 2) / 2, bottom = height - GAP - BUTTON;
         boolean canAdd = ClientRules.canEdit(null);
-        button("options", GAP, bottom, half, () -> minecraft.gui.setScreen(new OptionsScreen(this)));
+        button("options", GAP, bottom, half, () -> ClientCompat.open(new OptionsScreen(this)));
         button("done", GAP + half + 2, bottom, half, this::onClose);
-        button("import", GAP, bottom - BUTTON - 2, half, () -> minecraft.gui.setScreen(new ImportScreen(this))).active = ClientOptions.isHost();
+        button("import", GAP, bottom - BUTTON - 2, half, () -> ClientCompat.open(new ImportScreen(this))).active = ClientOptions.isHost();
         button("paste", GAP + half + 2, bottom - BUTTON - 2, half, this::pasteCode).active = canAdd;
         button("new", GAP, bottom - 2 * BUTTON - 4, half, this::newRule).active = canAdd;
         button("examples", GAP + half + 2, bottom - 2 * BUTTON - 4, half, this::examples).active = canAdd;
@@ -150,7 +153,7 @@ public class RulesScreen extends Screen {
 
     private Button button(String id, int x, int y, int w, Runnable action) {
         Component tooltip = Component.translatable("rulix." + id + ".description");
-        Button.Builder<?> builder = Button.builder(Component.translatable("rulix." + id), b -> action.run()).bounds(x, y, w, BUTTON);
+        var builder = Button.builder(Component.translatable("rulix." + id), b -> action.run()).bounds(x, y, w, BUTTON);
         if (!tooltip.getString().endsWith(".description")) builder.tooltip(Tooltip.create(tooltip));
         return addRenderableWidget(builder.build());
     }
@@ -540,7 +543,7 @@ public class RulesScreen extends Screen {
         if (tutorialCovers() && tutorial.mouseClicked(event, doubleClick)) return true;
         double mx = event.x(), my = event.y();
         if (popup != null) {
-            if (popup.search != null && popup.search.mouseClicked(event, doubleClick)) return true;
+            if (popup.search != null && Input.click(popup.search, event, doubleClick)) return true;
             if (popup.isInside(mx, my)) choose(popup.clicked(event));
             else closePopup();
             if (popup == null && form == null && editor != null) setFocused(editor.box());
@@ -548,7 +551,7 @@ public class RulesScreen extends Screen {
         }
         if (form != null) {
             for (AbstractWidget w : form.widgets()) {
-                if (!w.mouseClicked(event, doubleClick)) continue;
+                if (!Input.click(w, event, doubleClick)) continue;
                 if (w instanceof EditBox) setFocused(w);
                 break;
             }
@@ -556,17 +559,17 @@ public class RulesScreen extends Screen {
         }
         // what's being written stays open, so that something can be added to it
         if (PersonalOptions.formulas && reference.isInside(mx, my)) {
-            if (reference.search.mouseClicked(event, doubleClick)) setFocused(reference.search);
+            if (Input.click(reference.search, event, doubleClick)) setFocused(reference.search);
             else use(reference.clicked(mx, my));
             return true;
         }
         if (editor != null) {
-            if (editor.isLarge() && event.isRightMouse() && editor.box().isMouseOver(mx, my)) {
+            if (editor.isLarge() && Input.isRight(event) && editor.box().isMouseOver(mx, my)) {
                 formulaMenu(mx, my);
                 return true;
             }
             for (AbstractWidget w : editor.widgets()) {
-                if (!w.mouseClicked(event, doubleClick)) continue;
+                if (!Input.click(w, event, doubleClick)) continue;
                 if (editor != null && w == editor.box()) {
                     setFocused(w);
                     setDragging(true);
@@ -591,7 +594,7 @@ public class RulesScreen extends Screen {
         for (Tab tab : tabs()) {
             if (mx < tab.x || mx >= tab.x + tab.width || my < GAP + BUTTON + 2 || my >= GAP + BUTTON + 2 + TABS) continue;
             if ("+".equals(tab.function)) newFunction();
-            else if (tab.function != null && ClientRules.canEdit(rule) && (event.isRightMouse() || tab.function.equals(canvas.function()))) functionMenu(tab);
+            else if (tab.function != null && ClientRules.canEdit(rule) && (Input.isRight(event) || tab.function.equals(canvas.function()))) functionMenu(tab);
             else canvas.open(rule, tab.function);
             return true;
         }
@@ -655,27 +658,27 @@ public class RulesScreen extends Screen {
                 closePopup();
                 if (editor != null) setFocused(editor.box());
             } else if (event.isUp() || event.isDown() || event.isConfirmation()) choose(popup.keyPressed(event));
-            else if (popup.search != null) popup.search.keyPressed(event);
+            else if (popup.search != null) Input.press(popup.search, event);
             return true;
         }
         if (form != null) {
             if (event.isEscape()) closeForm();
             else if (event.isConfirmation()) form.finish();
             else if (event.key() == InputConstants.KEY_TAB) setFocused(form.next(getFocused(), event.hasShiftDown()));
-            else if (getFocused() instanceof EditBox box) box.keyPressed(event);
+            else if (getFocused() instanceof EditBox box) Input.press(box, event);
             return true;
         }
         if (PersonalOptions.formulas && getFocused() == reference.search) {
             if (event.isEscape()) setFocused(editor == null ? null : editor.box());
             else if (event.isConfirmation()) use(reference.first());
-            else reference.search.keyPressed(event);
+            else Input.press(reference.search, event);
             return true;
         }
         if (editor != null) {
             if (event.isEscape()) stopWriting();
             else if (event.isConfirmation() && !(editor.isLarge() && event.hasShiftDown())) finishWriting();
             else if (event.key() == InputConstants.KEY_TAB) editor.complete();
-            else editor.box().keyPressed(event);
+            else Input.press(editor.box(), event);
             return true;
         }
         if (name.isFocused()) {
@@ -687,9 +690,8 @@ public class RulesScreen extends Screen {
             showLog = false;
             return true;
         }
-        boolean ctrl = event.hasControlDownWithQuirk();
-        if (rule != null && ctrl && event.shortcutKey() == InputConstants.KEY_Z) step(event.hasShiftDown() ? redo : undo, event.hasShiftDown() ? undo : redo);
-        else if (rule != null && ctrl && event.shortcutKey() == InputConstants.KEY_Y) step(redo, undo);
+        if (rule != null && Input.isShortcut(event, 'z')) step(event.hasShiftDown() ? redo : undo, event.hasShiftDown() ? undo : redo);
+        else if (rule != null && Input.isShortcut(event, 'y')) step(redo, undo);
         else if (getFocused() == null && !showLog && canvas.keyPressed(event)) return true;
         else return super.keyPressed(event);
         return true;
@@ -708,7 +710,7 @@ public class RulesScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor ctx) {
+    protected void draw(Graphics ctx) {
         // what's below a menu shouldn't react to the mouse
         if (popup != null || form != null) ctx.extractWithoutMouse(() -> {
             drawAll(ctx);
@@ -723,9 +725,9 @@ public class RulesScreen extends Screen {
         if (tutorial != null) tutorial.draw(ctx);
     }
 
-    private void drawAll(GuiGraphicsExtractor ctx) {
+    private void drawAll(Graphics ctx) {
         logButton.setMessage(Component.literal(tr("log") + (ClientRules.log().isEmpty() ? "" : " " + ClientRules.log().size())));
-        super.extractRenderState(ctx);
+        super.draw(ctx);
         drawList(ctx);
         drawTabs(ctx);
         canvas.draw(ctx);
@@ -738,7 +740,7 @@ public class RulesScreen extends Screen {
 
     private boolean isWrong(Rule r) { return wrong.computeIfAbsent(r.id, id -> !Validator.check(r.script).isEmpty()) || ClientRules.stopped(r.id) != null; }
 
-    private void drawList(GuiGraphicsExtractor ctx) {
+    private void drawList(Graphics ctx) {
         List<Rule> rules = sorted();
         int visible = visibleRows(), right = GAP + listWidth, mx = ctx.mouseX(), my = ctx.mouseY();
         scroll = Math.clamp(scroll, 0, Math.max(0, rules.size() - visible));
@@ -769,7 +771,7 @@ public class RulesScreen extends Screen {
         ctx.setComponentTooltipForNextFrame(font, lines, mx, my);
     }
 
-    private void drawTabs(GuiGraphicsExtractor ctx) {
+    private void drawTabs(Graphics ctx) {
         int y = GAP + BUTTON + 2;
         for (Tab tab : tabs()) {
             boolean open = Objects.equals(tab.function, canvas.function()), over = ctx.mouseX() >= tab.x && ctx.mouseX() < tab.x + tab.width && ctx.mouseY() >= y && ctx.mouseY() < y + TABS;
@@ -779,7 +781,7 @@ public class RulesScreen extends Screen {
         }
     }
 
-    private void drawLog(GuiGraphicsExtractor ctx, ScreenRectangle area) {
+    private void drawLog(Graphics ctx, ScreenRectangle area) {
         ctx.nextStratum();
         ctx.fill(area.left(), area.top(), area.right(), area.bottom(), Styles.solid(0xF0101014));
         List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
@@ -790,7 +792,7 @@ public class RulesScreen extends Screen {
     }
 
     /** One line below the canvas, with the most important thing to know. */
-    private void drawStatus(GuiGraphicsExtractor ctx, ScreenRectangle area) {
+    private void drawStatus(Graphics ctx, ScreenRectangle area) {
         String text = "";
         int color = 0xFF999999;
         if (message != null && Util.getMillis() < messageUntil) {
@@ -816,7 +818,7 @@ public class RulesScreen extends Screen {
     // ------------------------------------------------------------------ closing
 
     @Override
-    public void onClose() { minecraft.gui.setScreen(parent); }
+    public void onClose() { ClientCompat.open(parent); }
 
     @Override
     public void removed() {

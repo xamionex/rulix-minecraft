@@ -2,6 +2,7 @@ package com.rulix.client;
 
 import com.rulix.RuleOption;
 import com.rulix.Rulix;
+import com.rulix.client.compat.ClientCompat;
 import com.rulix.engine.*;
 import com.rulix.game.GameEvents;
 import com.rulix.net.Payloads;
@@ -67,7 +68,7 @@ public final class ClientRules {
     private static void changed(String id) {
         keys = null;
         forgetMarks(id);
-        if (Minecraft.getInstance().gui.screen() instanceof RulesScreen screen) screen.onChanged(id);
+        if (ClientCompat.screen() instanceof RulesScreen screen) screen.onChanged(id);
     }
 
     private static void forgetMarks(String id) {

@@ -1,14 +1,14 @@
 package com.rulix.client;
 
+import com.rulix.client.compat.Graphics;
 import com.rulix.engine.Expr;
 import com.rulix.engine.NodeList;
 import com.rulix.engine.Script;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -50,7 +50,7 @@ final class FormulaForm {
         for (int i = 0; i < item.params().size(); i++) {
             EditBox box = new EditBox(font, x + labels, top + i * ROW, width - labels, BOX, Component.literal(item.params().get(i).label()));
             box.setMaxLength(Expr.MAX_LENGTH);
-            box.setHint(Component.literal(placeholder(item.params().get(i))));
+            box.setHint(Component.literal(placeholder(item.params().get(i))).withStyle(ChatFormatting.DARK_GRAY));
             boxes.add(box);
         }
         int bottom = y + height - BOX, half = (width - 2) / 2;
@@ -85,13 +85,13 @@ final class FormulaForm {
     /** @return the box after or before this one */
     EditBox next(Object focused, boolean back) { return boxes.get(Math.floorMod(boxes.indexOf(focused) + (back ? -1 : 1), boxes.size())); }
 
-    void draw(GuiGraphicsExtractor ctx) {
+    void draw(Graphics ctx) {
         ctx.nextStratum();
         ctx.fill(0, 0, ctx.guiWidth(), ctx.guiHeight(), 0x60000000);
-        TooltipRenderUtil.extractTooltipBackground(ctx, x, y, width, height, null);
+        ctx.tooltipBackground(x, y, width, height);
         ctx.text(font, Look.cut(font, item.title(), width), x, y + 1, 0xFFFFFFFF, false);
         for (int i = 0; i < doc.size(); i++) ctx.text(font, doc.get(i), x, y + 12 + i * 10, 0xFFAAAAAA, false);
         for (int i = 0; i < boxes.size(); i++) ctx.text(font, Look.cut(font, item.params().get(i).label(), boxes.get(i).getX() - x - 4), x, top + i * ROW + 4, 0xFFFFFFFF, false);
-        for (AbstractWidget w : widgets()) w.extractRenderState(ctx);
+        for (AbstractWidget w : widgets()) ctx.widget(w);
     }
 }

@@ -1,10 +1,10 @@
 package com.rulix.client;
 
 import com.rulix.RuleOption;
+import com.rulix.client.compat.ClientCompat;
 import com.rulix.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
-import net.minecraft.server.permissions.Permissions;
 
 /** The options that the host of this world chose. */
 public final class ClientOptions {
@@ -27,7 +27,7 @@ public final class ClientOptions {
     /** Players can become operators after they joined, which the game itself keeps track of. */
     static boolean isHost() {
         var player = Minecraft.getInstance().player;
-        return active && (editable || player != null && player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER));
+        return active && (editable || player != null && ClientCompat.isOperator(player));
     }
 
     static void accept(Payloads.Options options) {

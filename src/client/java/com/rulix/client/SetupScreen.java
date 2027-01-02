@@ -1,5 +1,6 @@
 package com.rulix.client;
 
+import com.rulix.client.compat.ClientCompat;
 import com.rulix.client.style.StyleScreen;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -16,13 +17,13 @@ final class SetupScreen {
 
     private SetupScreen() {}
 
-    static Screen create(Screen parent) { return new StyleScreen(Component.translatable("rulix.setup"), parent, () -> Minecraft.getInstance().gui.setScreen(parent)); }
+    static Screen create(Screen parent) { return new StyleScreen(Component.translatable("rulix.setup"), parent, () -> ClientCompat.open(parent)); }
 
     /** Every tick. Other mods can have something like this too, so it waits until nothing else covers the title screen. */
     static void openOnce(Minecraft client) {
-        if (SKIP || PersonalOptions.setupDone || client.gui.overlay() != null || !(client.gui.screen() instanceof TitleScreen title)) return;
+        if (SKIP || PersonalOptions.setupDone || ClientCompat.isLoading() || !(ClientCompat.screen() instanceof TitleScreen title)) return;
         PersonalOptions.setupDone = true;
         PersonalOptions.save();
-        client.gui.setScreen(create(title));
+        ClientCompat.open(create(title));
     }
 }

@@ -1,5 +1,7 @@
 package com.rulix.game;
 
+import com.rulix.compat.Compat;
+import com.rulix.compat.Names;
 import com.rulix.engine.Val;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -23,9 +25,9 @@ public final class Characters {
     /** Without minecraft: in front, because almost everything has that. */
     public static String name(Identifier id) { return id.getNamespace().equals("minecraft") ? id.getPath() : id.toString(); }
 
-    public static <T> String name(Registry<T> registry, T thing) { return name(registry.getKey(thing)); }
+    public static <T> String name(Registry<T> registry, T thing) { return name(Names.newest(registry, registry.getKey(thing))); }
 
-    public static String name(Level level) { return name(level.dimension().identifier()); }
+    public static String name(Level level) { return name(Compat.id(level.dimension())); }
 
     static boolean same(String name, String wanted) { return name.equals(wanted.startsWith("minecraft:") ? wanted.substring(10) : wanted); }
 

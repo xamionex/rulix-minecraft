@@ -2,6 +2,7 @@ package com.rulix;
 
 import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.rulix.compat.Compat;
 import com.rulix.game.GameEvents;
 import com.rulix.net.Payloads;
 import net.fabricmc.api.ModInitializer;
@@ -16,7 +17,6 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,13 +41,13 @@ public class Rulix implements ModInitializer {
     public void onInitialize() {
         var toClient = PayloadTypeRegistry.clientboundPlay();
         toClient.register(Payloads.Options.ID, Payloads.Options.CODEC);
-        toClient.registerLarge(Payloads.SyncRule.ID, Payloads.SyncRule.CODEC, Payloads.MAX_BYTES);
+        Compat.registerLarge(toClient, Payloads.SyncRule.ID, Payloads.SyncRule.CODEC, Payloads.MAX_BYTES);
         toClient.register(Payloads.RemoveRule.ID, Payloads.RemoveRule.CODEC);
-        toClient.registerLarge(Payloads.Live.ID, Payloads.Live.CODEC, Payloads.MAX_BYTES);
+        Compat.registerLarge(toClient, Payloads.Live.ID, Payloads.Live.CODEC, Payloads.MAX_BYTES);
         toClient.register(Payloads.Imports.ID, Payloads.Imports.CODEC);
         toClient.register(Payloads.ImportDone.ID, Payloads.ImportDone.CODEC);
         var toServer = PayloadTypeRegistry.serverboundPlay();
-        toServer.registerLarge(Payloads.SaveRule.ID, Payloads.SaveRule.CODEC, Payloads.MAX_BYTES);
+        Compat.registerLarge(toServer, Payloads.SaveRule.ID, Payloads.SaveRule.CODEC, Payloads.MAX_BYTES);
         toServer.register(Payloads.DeleteRule.ID, Payloads.DeleteRule.CODEC);
         toServer.register(Payloads.TestRule.ID, Payloads.TestRule.CODEC);
         toServer.register(Payloads.Watch.ID, Payloads.Watch.CODEC);
@@ -103,7 +103,7 @@ public class Rulix implements ModInitializer {
                 if (ruleServer == null) return 0;
                 // not in requires(), which can't check for the host of a world without cheats
                 ServerPlayer player = ctx.getSource().getPlayer();
-                if (player != null ? !ruleServer.isHost(player) : !ctx.getSource().permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
+                if (player != null ? !ruleServer.isHost(player) : !Compat.isOperator(ctx.getSource())) {
                     ctx.getSource().sendFailure(Component.literal("Only the host and operators can change these."));
                     return 0;
                 }

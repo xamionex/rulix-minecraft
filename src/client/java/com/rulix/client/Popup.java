@@ -1,10 +1,10 @@
 package com.rulix.client;
 
+import com.rulix.client.compat.Graphics;
 import com.rulix.client.style.Styles;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.tooltip.TooltipRenderUtil;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -53,7 +53,7 @@ final class Popup {
         y = (int) Math.clamp(atY, 4, Math.max(4, screenHeight - height - 4));
         search = withSearch ? new EditBox(font, x + MARGIN, y + MARGIN, width - 2 * MARGIN, SEARCH, Component.translatable("rulix.search")) : null;
         if (search == null) return;
-        search.setHint(Component.translatable("rulix.search"));
+        search.setHint(Component.translatable("rulix.search").withStyle(ChatFormatting.DARK_GRAY));
         search.setResponder(this::filter);
     }
 
@@ -122,11 +122,11 @@ final class Popup {
         return event.isConfirmation() && chosen >= 0 && chosen < rows.size() ? rows.get(chosen).entry.action : null;
     }
 
-    void draw(GuiGraphicsExtractor ctx) {
+    void draw(Graphics ctx) {
         ctx.nextStratum();
         int mx = ctx.mouseX(), my = ctx.mouseY();
-        TooltipRenderUtil.extractTooltipBackground(ctx, x + 3, y + 3, width - 6, height - 6, null);
-        if (search != null) search.extractRenderState(ctx);
+        ctx.tooltipBackground(x + 3, y + 3, width - 6, height - 6);
+        if (search != null) ctx.widget(search);
         // only when the mouse moves, so that it doesn't get in the way of the keys
         if (mx != lastX || my != lastY) {
             int row = rowAt(mx, my);

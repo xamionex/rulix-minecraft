@@ -1,6 +1,8 @@
 package com.rulix.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.rulix.client.compat.ClientCompat;
+import com.rulix.client.compat.Input;
 import com.rulix.net.Payloads;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -20,7 +22,7 @@ public final class KeyWatcher {
     static String name(InputConstants.Key key) { return key.getName().replace("key.keyboard.", "").replace('.', ' '); }
 
     public static void onKey(int action, KeyEvent event) {
-        String key = name(InputConstants.getKey(event));
+        String key = name(Input.key(event));
         if (action == InputConstants.RELEASE) {
             DOWN.remove(key);
             return;
@@ -28,7 +30,7 @@ public final class KeyWatcher {
         // held keys come in again and again
         if (!DOWN.add(key)) return;
         Minecraft client = Minecraft.getInstance();
-        if (client.player == null || client.gui.screen() != null || !ClientOptions.isActive()) return;
+        if (client.player == null || ClientCompat.screen() != null || !ClientOptions.isActive()) return;
         for (String wanted : ClientRules.keys()) {
             List<String> parts = List.of(wanted.split("\\+"));
             if (parts.contains(key) && DOWN.containsAll(parts)) ClientPlayNetworking.send(new Payloads.KeyPressed(wanted));

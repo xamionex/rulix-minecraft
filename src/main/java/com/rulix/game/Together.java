@@ -1,10 +1,12 @@
 package com.rulix.game;
 
+import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.DynamicOps;
 import com.rulix.Rulix;
-import com.rulix.mixin.EquipmentAccessor;
-import com.rulix.mixin.InventoryAccessor;
-import net.minecraft.core.NonNullList;
+import com.rulix.compat.Compat;
+import com.rulix.compat.Movement;
+import com.rulix.compat.PlayerItems;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -15,7 +17,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Prediction;
+import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -44,8 +46,7 @@ public final class Together {
     private final Path file;
 
     /** All players have these same objects in their inventory, so nothing can be in it twice. Null while nobody shares. */
-    private NonNullList<ItemStack> items;
-    private EnumMap<EquipmentSlot, ItemStack> worn;
+    private PlayerItems shared;
     /** Everyone who has put their own items in. What they come back with is only an old copy. */
     private final Set<UUID> members = new HashSet<>();
     private int inventoryLeft;
@@ -65,7 +66,7 @@ public final class Together {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         // rules may not run without players, and that shouldn't end anything
         if (players.isEmpty()) return;
-        if (items != null && --inventoryLeft < 0) stopInventory();
+        if (shared != null && --inventoryLeft < 0) stopInventory();
         if (foodLeft > 0) {
             foodLeft--;
             shareFoodNow(players);
@@ -76,72 +77,71 @@ public final class Together {
 
     void shareInventory() {
         inventoryLeft = LASTS;
-        if (items == null) start();
+        if (shared == null) start();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) join(p);
     }
 
     private void start() {
-        items = NonNullList.withSize(Inventory.INVENTORY_SIZE, ItemStack.EMPTY);
-        worn = new EnumMap<>(EquipmentSlot.class);
+        shared = new PlayerItems();
         members.clear();
     }
 
     /** Also right after someone joined or respawned, before they can do anything with their own items. */
     public void join(ServerPlayer player) {
-        if (items == null || !player.isAlive()) return;
+        if (shared == null || !player.isAlive()) return;
         Inventory inventory = player.getInventory();
-        InventoryAccessor access = (InventoryAccessor) inventory;
-        EquipmentAccessor equipment = (EquipmentAccessor) access.rulix$equipment();
-        if (access.rulix$items() == items && equipment.rulix$items() == worn) return;
-        NonNullList<ItemStack> own = access.rulix$items();
-        EnumMap<EquipmentSlot, ItemStack> ownWorn = equipment.rulix$items();
-        access.rulix$setItems(items);
-        equipment.rulix$setItems(worn);
+        if (shared.isIn(inventory)) return;
+        PlayerItems own = PlayerItems.of(inventory);
+        shared.putInto(inventory);
         if (!members.add(player.getUUID())) return;
         List<ItemStack> more = new ArrayList<>();
-        ownWorn.forEach((slot, stack) -> {
-            if (worn.getOrDefault(slot, ItemStack.EMPTY).isEmpty()) worn.put(slot, stack);
+        for (EquipmentSlot slot : PlayerItems.WORN) {
+            ItemStack stack = own.worn(slot);
+            if (stack.isEmpty()) continue;
+            if (shared.worn(slot).isEmpty()) shared.wear(slot, stack);
             else more.add(stack);
-        });
-        for (int i = 0; i < own.size(); i++) {
-            if (items.get(i).isEmpty()) items.set(i, own.get(i));
-            else more.add(own.get(i));
         }
-        for (ItemStack stack : more) if (!stack.isEmpty() && !inventory.add(stack) && !stack.isEmpty()) player.drop(stack, false, Prediction.SERVER_ONLY);
+        for (int i = 0; i < own.items.size(); i++) {
+            if (shared.items.get(i).isEmpty()) shared.items.set(i, own.items.get(i));
+            else more.add(own.items.get(i));
+        }
+        for (ItemStack stack : more) if (!stack.isEmpty() && !inventory.add(stack) && !stack.isEmpty()) Compat.drop(player, stack);
     }
 
     /** Everyone keeps what's in it. */
     private void stopInventory() {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            InventoryAccessor access = (InventoryAccessor) p.getInventory();
-            if (access.rulix$items() != items) continue;
-            NonNullList<ItemStack> copy = NonNullList.withSize(items.size(), ItemStack.EMPTY);
-            for (int i = 0; i < copy.size(); i++) copy.set(i, items.get(i).copy());
-            EnumMap<EquipmentSlot, ItemStack> copyWorn = new EnumMap<>(EquipmentSlot.class);
-            worn.forEach((slot, stack) -> copyWorn.put(slot, stack.copy()));
-            access.rulix$setItems(copy);
-            ((EquipmentAccessor) access.rulix$equipment()).rulix$setItems(copyWorn);
+            if (PlayerItems.of(p.getInventory()).items == shared.items) shared.copy().putInto(p.getInventory());
         }
-        items = null;
-        worn = null;
+        shared = null;
         members.clear();
         save();
     }
 
     // ------------------------------------------------------------------ saving, because players who left have an old copy
 
+    /** Worlds can be opened in newer versions, which save items in another way. Older files don't have it, and they're all from 26.4. */
+    private static final String VERSION = "DataVersion";
+    private static final int VERSION_OF_26_4 = 5136;
+
+    private ItemStack item(Tag saved, int version) {
+        Tag updated = server.getFixerUpper().update(References.ITEM_STACK, new Dynamic<>(NbtOps.INSTANCE, saved), version, SharedConstants.WORLD_VERSION).getValue();
+        return ItemStack.CODEC.parse(ops(), updated).getOrThrow();
+    }
+
     private DynamicOps<Tag> ops() { return server.registryAccess().createSerializationContext(NbtOps.INSTANCE); }
 
     public void save() {
         try {
-            if (items == null) {
+            if (shared == null) {
                 Files.deleteIfExists(file);
                 return;
             }
             CompoundTag root = new CompoundTag(), slots = new CompoundTag(), equipment = new CompoundTag(), players = new CompoundTag();
-            for (int i = 0; i < items.size(); i++) if (!items.get(i).isEmpty()) slots.put(String.valueOf(i), ItemStack.CODEC.encodeStart(ops(), items.get(i)).getOrThrow());
-            for (var e : worn.entrySet()) if (!e.getValue().isEmpty()) equipment.put(e.getKey().getName(), ItemStack.CODEC.encodeStart(ops(), e.getValue()).getOrThrow());
+            for (int i = 0; i < shared.items.size(); i++) if (!shared.items.get(i).isEmpty()) slots.put(String.valueOf(i), ItemStack.CODEC.encodeStart(ops(), shared.items.get(i)).getOrThrow());
+            for (EquipmentSlot slot : PlayerItems.WORN) if (!shared.worn(slot).isEmpty()) equipment.put(slot.getName(), ItemStack.CODEC.encodeStart(ops(), shared.worn(slot)).getOrThrow());
             for (UUID id : members) players.putBoolean(id.toString(), true);
+            root.putInt(VERSION, SharedConstants.WORLD_VERSION);
             root.put("items", slots);
             root.put("equipment", equipment);
             root.put("players", players);
@@ -159,16 +159,16 @@ public final class Together {
         try {
             CompoundTag root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
             start();
-            CompoundTag slots = root.getCompoundOrEmpty("items"), equipment = root.getCompoundOrEmpty("equipment");
-            for (String slot : slots.keySet()) items.set(Integer.parseInt(slot), ItemStack.CODEC.parse(ops(), slots.get(slot)).getOrThrow());
-            for (String slot : equipment.keySet()) worn.put(EquipmentSlot.byName(slot), ItemStack.CODEC.parse(ops(), equipment.get(slot)).getOrThrow());
-            for (String id : root.getCompoundOrEmpty("players").keySet()) members.add(UUID.fromString(id));
+            CompoundTag slots = Compat.compound(root, "items"), equipment = Compat.compound(root, "equipment");
+            int version = root.contains(VERSION) ? NbtOps.INSTANCE.getNumberValue(root.get(VERSION)).getOrThrow().intValue() : VERSION_OF_26_4;
+            for (String slot : Compat.keys(slots)) shared.items.set(Integer.parseInt(slot), item(slots.get(slot), version));
+            for (String slot : Compat.keys(equipment)) shared.wear(EquipmentSlot.byName(slot), item(equipment.get(slot), version));
+            for (String id : Compat.keys(Compat.compound(root, "players"))) members.add(UUID.fromString(id));
             inventoryLeft = LASTS;
         } catch (IOException | RuntimeException e) {
             // everyone still has the copy from when they left
             Rulix.LOGGER.error("Could not read the shared inventory", e);
-            items = null;
-            worn = null;
+            shared = null;
             members.clear();
             try {
                 Files.move(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
@@ -223,7 +223,7 @@ public final class Together {
             // whoever is newer has just joined or respawned
             LivingEntity from = a.tickCount < b.tickCount ? a : b, to = from == a ? b : a;
             from.stopRiding();
-            from.teleportTo((ServerLevel) to.level(), to.getX(), to.getY(), to.getZ(), Set.of(), from.getYRot(), from.getXRot(), true);
+            Compat.teleport(from, (ServerLevel) to.level(), to.getX(), to.getY(), to.getZ());
             from.resetFallDistance();
             return;
         }
@@ -244,7 +244,7 @@ public final class Together {
         Vec3 now = who.getDeltaMovement();
         if (who instanceof ServerPlayer p) {
             // players move themselves, and this is how far they came. The rest is what their game does with that until the next tick
-            Vec3 moved = p.getKnownMovement();
+            Vec3 moved = Movement.of(p);
             double drag = ground ? 0.546 : 0.91;
             now = new Vec3(moved.x * drag, ground || p.getAbilities().flying ? moved.y : (moved.y - 0.08) * 0.98, moved.z * drag);
         }
@@ -260,7 +260,7 @@ public final class Together {
         Vec3 from = a.position().add(0, a.getBbHeight() * 0.5, 0), way = b.position().add(0, b.getBbHeight() * 0.5, 0).subtract(from);
         int points = Math.clamp((int) (distance / 0.25), 1, 160);
         double loose = Math.clamp((length - distance) * 0.2, 0, 1);
-        DustParticleOptions link = new DustParticleOptions(0xD8D8E0, 1);
+        DustParticleOptions link = Compat.dust(0xD8D8E0, 1);
         for (int i = 1; i < points; i++) {
             double part = (double) i / points;
             Vec3 at = from.add(way.scale(part));

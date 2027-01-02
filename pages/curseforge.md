@@ -1,6 +1,6 @@
 # Rulix
 
-A Fabric mod for **Minecraft 26.4 and 26.4.1**.  
+A Fabric mod for **Minecraft 1.21 to 26.4.1**, including all releases in between.  
 It's written by AI.  
 You make your own rules for a world by connecting nodes, right in the game.  
 For example: when a player kills a zombie, wait 2 seconds, then spawn two more.
@@ -87,9 +87,11 @@ Only the host and operators can change these two, here or with `/rulix option`.
 
 ## How to install
 
-1. Install [Fabric](https://fabricmc.net/use/) for **Minecraft 26.4.1** or 26.4.
+1. Install [Fabric](https://fabricmc.net/use/) for your version of Minecraft.  
+   It can be any release from **1.21 to 26.4.1**.
 2. Put these two jars in your `.minecraft/mods` folder:
-   - **`rulix-minecraft-*+*.jar`** from the [latest release](https://www.curseforge.com/minecraft/mc-mods/rulix/files)
+   - **`rulix-minecraft-*+*.jar`** from the [latest release](https://www.curseforge.com/minecraft/mc-mods/rulix/files).  
+     There are several, so take the one for your version of Minecraft.
    - [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api/files) for your version of Minecraft
 3. Start Minecraft with the **Fabric** profile.  
    You can choose a style once on the title screen.  

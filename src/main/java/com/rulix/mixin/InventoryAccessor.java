@@ -1,6 +1,7 @@
 package com.rulix.mixin;
 
 import net.minecraft.core.NonNullList;
+//? if >=1.21.5
 import net.minecraft.world.entity.EntityEquipment;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -18,6 +19,8 @@ public interface InventoryAccessor {
     @Accessor("items")
     void rulix$setItems(NonNullList<ItemStack> items);
 
+    //? if >=1.21.5 {
     @Accessor("equipment")
     EntityEquipment rulix$equipment();
+    //?}
 }

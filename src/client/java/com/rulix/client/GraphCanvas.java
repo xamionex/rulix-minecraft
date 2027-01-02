@@ -1,11 +1,12 @@
 package com.rulix.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.rulix.client.compat.Graphics;
+import com.rulix.client.compat.Input;
 import com.rulix.client.style.Styles;
 import com.rulix.engine.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -263,7 +264,7 @@ final class GraphCanvas {
         startX = lastX = event.x();
         startY = lastY = event.y();
         moved = false;
-        if (!event.isLeftMouse()) {
+        if (!Input.isLeft(event)) {
             drag = Drag.PAN;
             return;
         }
@@ -350,7 +351,7 @@ final class GraphCanvas {
         Drag was = drag;
         drag = Drag.NONE;
         switch (was) {
-            case PAN -> { if (!moved && event.isRightMouse()) rightClicked(event.x(), event.y()); }
+            case PAN -> { if (!moved && Input.isRight(event)) rightClicked(event.x(), event.y()); }
             case MOVE -> {
                 if (!moved || !canEdit()) break;
                 for (String id : selected) {
@@ -570,7 +571,7 @@ final class GraphCanvas {
             copy();
             delete();
         } else if (event.key() == InputConstants.KEY_DELETE || event.key() == InputConstants.KEY_BACKSPACE) delete();
-        else if (event.key() == InputConstants.KEY_D && event.hasControlDownWithQuirk()) duplicate();
+        else if (event.key() == InputConstants.KEY_D && Input.hasControl(event)) duplicate();
         else if (event.key() == InputConstants.KEY_SPACE) addMenu(isInside(lastMouseX, lastMouseY) ? lastMouseX : x + width / 2.0, isInside(lastMouseX, lastMouseY) ? lastMouseY : y + height / 3.0, null);
         else return false;
         return true;
@@ -645,7 +646,7 @@ final class GraphCanvas {
         return mistake != null ? mistake : mark == null ? null : mark.error();
     }
 
-    void draw(GuiGraphicsExtractor ctx) {
+    void draw(Graphics ctx) {
         int mx = ctx.mouseX(), my = ctx.mouseY();
         if (isInside(mx, my)) {
             lastMouseX = mx;
@@ -676,7 +677,7 @@ final class GraphCanvas {
         ctx.outline(x - 1, y - 1, width + 2, height + 2, Styles.line(0xFF55555F));
     }
 
-    private void drawGrid(GuiGraphicsExtractor ctx) {
+    private void drawGrid(Graphics ctx) {
         double step = GRID * zoom;
         while (step < 10) step *= 4;
         int color = Look.isLight() ? 0x14000000 : 0x14FFFFFF;
@@ -686,8 +687,8 @@ final class GraphCanvas {
 
     private static int lineColor(boolean exec) { return Styles.mark(exec ? 0xFFDDDDE6 : 0xFF59C48A); }
 
-    private void drawLinks(GuiGraphicsExtractor ctx, Graph.Link hovered) {
-        Shapes shapes = Shapes.start(ctx, area());
+    private void drawLinks(Graphics ctx, Graph.Link hovered) {
+        Shapes shapes = new Shapes();
         float thick = (float) Math.max(1, 1.6 * zoom);
         for (Graph.Link link : graph().links) {
             double[] e = ends(link);
@@ -699,10 +700,11 @@ final class GraphCanvas {
             if (glow > 0) shapes.curve(points, thick + 3, (int) (glow * 150) << 24 | 0xFFC040);
             shapes.curve(points, thick, lineColor(exec));
         }
+        shapes.draw(ctx, area());
         if (hovered != null && canEdit()) ctx.setTooltipForNextFrame(font, Component.literal(tr("link.description")), ctx.mouseX(), ctx.mouseY());
     }
 
-    private void drawNewLink(GuiGraphicsExtractor ctx, int mx, int my) {
+    private void drawNewLink(Graphics ctx, int mx, int my) {
         NodeBox box = boxes().get(from.node());
         if (box == null) return;
         double ax = screenX(box.node().x + from.x()), ay = screenY(box.node().y + from.y()), bx = mx, by = my;
@@ -712,9 +714,10 @@ final class GraphCanvas {
             bx = screenX(node.x + to.x());
             by = screenY(node.y + to.y());
         }
-        Shapes shapes = Shapes.start(ctx, area());
+        Shapes shapes = new Shapes();
         shapes.curve(from.out() ? curve(ax, ay, bx, by) : curve(bx, by, ax, ay), (float) Math.max(1, 1.6 * zoom), lineColor(from.exec()));
         if (to != null) shapes.circle((float) bx, (float) by, (float) (5 * zoom), lineColor(from.exec()));
+        shapes.draw(ctx, area());
     }
 
     /** @return from 1 right after it ran to 0 */
@@ -723,13 +726,13 @@ final class GraphCanvas {
         return mark == null ? 0 : Math.clamp(1 - (Util.getMillis() - mark.at()) / (float) GLOW, 0, 1);
     }
 
-    private void drawNode(GuiGraphicsExtractor ctx, NodeBox box, int mx, int my) {
+    private void drawNode(Graphics ctx, NodeBox box, int mx, int my) {
         Node node = box.node();
         double left = screenX(node.x), top = screenY(node.y);
         if (left > x + width + 5 || left + NodeBox.WIDTH * zoom < x - 5 || top > y + height + 5 || top + box.height() * zoom < y - 5) return;
-        ctx.pose().pushMatrix();
-        ctx.pose().translate((float) left, (float) top);
-        ctx.pose().scale((float) zoom, (float) zoom);
+        ctx.push();
+        ctx.translate((float) left, (float) top);
+        ctx.scale((float) zoom, (float) zoom);
         int w = NodeBox.WIDTH, h = box.height();
         float glow = glow(node);
         if (glow > 0) ctx.fill(-3, -3, w + 3, h + 3, (int) (glow * 170) << 24 | 0xFFC040);
@@ -743,14 +746,15 @@ final class GraphCanvas {
             double inX = drag == Drag.NONE && isInside(mx, my) ? worldX(mx) - node.x : -1, inY = worldY(my) - node.y;
             for (NodeBox.Row row : box.rows()) drawRow(ctx, box, row, inX, inY);
         }
-        ctx.pose().popMatrix();
-        Shapes shapes = Shapes.start(ctx, new ScreenRectangle((int) left - 8, (int) top - 8, (int) (w * zoom) + 17, (int) (h * zoom) + 17));
+        ctx.pop();
+        Shapes shapes = new Shapes();
         for (NodeBox.Port p : box.ports()) {
             float px = (float) (left + p.x() * zoom), py = (float) (top + p.y() * zoom), size = (float) (3.2 * zoom);
             boolean over = drag == Drag.NONE && canEdit() && Math.hypot(px - mx, py - my) < Math.max(5, 7 * zoom), fits = drag == Drag.LINK && from.fits(p);
             shapes.circle(px, py, over || fits ? size * 1.4f : size, lineColor(p.exec()));
             if (!isLinked(p)) shapes.circle(px, py, (over || fits ? size * 1.4f : size) * 0.6f, Look.node());
         }
+        shapes.draw(ctx, new ScreenRectangle((int) left - 8, (int) top - 8, (int) (w * zoom) + 17, (int) (h * zoom) + 17));
     }
 
     private boolean isLinked(NodeBox.Port p) {
@@ -758,7 +762,7 @@ final class GraphCanvas {
         return false;
     }
 
-    private void drawRow(GuiGraphicsExtractor ctx, NodeBox box, NodeBox.Row row, double inX, double inY) {
+    private void drawRow(Graphics ctx, NodeBox box, NodeBox.Row row, double inX, double inY) {
         int w = NodeBox.WIDTH, y = row.y(), grey = 0xFFAAAAB4;
         if (row.kind() == NodeBox.Kind.OUTPUT) {
             ctx.text(font, row.label(), w - 8 - font.width(row.label()), y + 2, grey, false);
@@ -792,7 +796,7 @@ final class GraphCanvas {
         return new String[]{text, text.matches("-?[0-9.]*|true|false") ? null : ""};
     }
 
-    private void tooltip(GuiGraphicsExtractor ctx, NodeBox box, int mx, int my) {
+    private void tooltip(Graphics ctx, NodeBox box, int mx, int my) {
         String error = error(box.node());
         double inX = worldX(mx) - box.node().x, inY = worldY(my) - box.node().y;
         List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();

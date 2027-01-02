@@ -12,5 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
     @Inject(method = "keyPress", at = @At("HEAD"))
+    //? if >=1.21.9 {
     private void rulix$key(long window, int action, KeyEvent event, CallbackInfo ci) { KeyWatcher.onKey(action, event); }
+    //?} else {
+    /*private void rulix$key(long window, int key, int scancode, int action, int modifiers, CallbackInfo ci) { KeyWatcher.onKey(action, new KeyEvent(key, scancode, modifiers)); }
+    *///?}
 }

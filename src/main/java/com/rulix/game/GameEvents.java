@@ -2,6 +2,7 @@ package com.rulix.game;
 
 import com.rulix.RuleServer;
 import com.rulix.Rulix;
+import com.rulix.compat.Compat;
 import com.rulix.engine.Engine;
 import com.rulix.engine.Event;
 import com.rulix.engine.NodeList;
@@ -125,7 +126,7 @@ public final class GameEvents {
         if (GameFunctions.damaging == 0 && !always(source)) {
             if (SAFE.getOrDefault(target.getUUID(), 0) > tick()) return false;
             boolean burns = !source.is(DamageTypeTags.IS_FIRE) || !target.hasEffect(MobEffects.FIRE_RESISTANCE);
-            if (counts && burns && amount > 0 && !target.isInvulnerableTo(level, source)) {
+            if (counts && burns && amount > 0 && !Compat.isInvulnerable(target, level, source)) {
                 float planned = amount;
                 Event event = fire("before_damage", level, target instanceof ServerPlayer ? target : attacker, e -> {
                     e.with("target", number(target)).with("attacker", number(attacker)).with("amount", planned);
@@ -213,7 +214,7 @@ public final class GameEvents {
     }
 
     public static void tick(RuleServer rules) {
-        long now = rules.server().overworld().getOverworldClockTime();
+        long now = Compat.time(rules.server());
         if (clock >= 0) rules.engine().clock(clock, now);
         clock = now;
         for (ServerPlayer p : java.util.List.copyOf(rules.server().getPlayerList().getPlayers())) {
@@ -312,14 +313,12 @@ public final class GameEvents {
             STOPPED_CLICKS.put(player.getUUID(), tick());
             return InteractionResult.FAIL;
         });
-        UseItemCallback.EVENT.register((player, level, hand) -> {
+        Compat.onUseItem((player, level, hand) -> {
             ItemStack stack = player.getItemInHand(hand);
             if (!stack.isEmpty() && !player.isSpectator()) fire("on_use_item", level, player, e -> e.with("item", item(stack)));
-            return InteractionResult.PASS;
         });
-        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (hand == InteractionHand.MAIN_HAND && !player.isSpectator() && hit == null) fire("on_use_entity", level, player, e -> e.with("target", number(entity)));
-            return InteractionResult.PASS;
+        Compat.onUseEntity((player, level, hand, entity) -> {
+            if (hand == InteractionHand.MAIN_HAND && !player.isSpectator()) fire("on_use_entity", level, player, e -> e.with("target", number(entity)));
         });
     }
 }

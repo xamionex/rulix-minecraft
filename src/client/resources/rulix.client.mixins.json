@@ -2,7 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.rulix.client.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_${java}",
   "client": [
     "KeyboardHandlerMixin",
     "StyleCursorMixin",
@@ -10,6 +10,7 @@
     "StyleScreenMixin",
     "StyleTextMixin",
     "StyleTooltipAccessor",
+    "StyleTooltipMixin",
     "TextAreaAccessor"
   ],
   "injectors": {
