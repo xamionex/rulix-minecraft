@@ -33,10 +33,10 @@ public abstract class LivingEntityMixin {
     }
     *///?}
 
-    /** The same check that the game does later, or lava would start rules on every tick. */
+    /** The same check that the game does later, or lava would start rules on every tick. Hits only count less in the first half of the cooldown. */
     @Unique
     private boolean rulix$counts(DamageSource source, float amount) {
-        return ((LivingEntity) (Object) this).damageCooldownTime <= 0 || source.is(DamageTypeTags.BYPASSES_COOLDOWN) || amount > lastHurt;
+        return ((LivingEntity) (Object) this).damageCooldownTime <= 10 || source.is(DamageTypeTags.BYPASSES_COOLDOWN) || amount > lastHurt;
     }
 
     @WrapMethod(method = "heal")
