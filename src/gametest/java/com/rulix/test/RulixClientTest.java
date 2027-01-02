@@ -4,16 +4,25 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.rulix.RuleOption;
 import com.rulix.Rulix;
 import com.rulix.client.RulesScreen;
+import com.rulix.client.compat.ClientCompat;
 import com.rulix.client.style.Style;
 import com.rulix.client.style.Styles;
+import com.rulix.compat.Compat;
 import com.rulix.engine.*;
+import com.rulix.game.Characters;
+import com.rulix.game.Together;
 import com.rulix.net.Payloads;
+import com.rulix.test.compat.TestCompat;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
@@ -61,7 +70,7 @@ public class RulixClientTest implements FabricClientGameTest {
         }
     }
 
-    private boolean large() { return ctx.computeOnClient(c -> (Boolean) call(field(c.gui.screen(), "editor"), "isLarge")); }
+    private boolean large() { return ctx.computeOnClient(c -> (Boolean) call(field(ClientCompat.screen(), "editor"), "isLarge")); }
 
     private static Object call(Object of, String name, String value) {
         try {
@@ -102,7 +111,7 @@ public class RulixClientTest implements FabricClientGameTest {
 
     private void button(String label) {
         double[] at = ctx.computeOnClient(c -> {
-            for (var child : c.gui.screen().children())
+            for (var child : ClientCompat.screen().children())
                 if (child instanceof AbstractWidget b && b.getMessage().getString().equals(label)) return new double[]{b.getX() + b.getWidth() / 2.0, b.getY() + b.getHeight() / 2.0, b.isActive() ? 1 : 0};
             return null;
         });
@@ -121,11 +130,11 @@ public class RulixClientTest implements FabricClientGameTest {
     }
 
     /** Where a node is, in x, y, width and height. */
-    private ScreenRectangle node(String id) { return ctx.computeOnClient(c -> (ScreenRectangle) call(field(c.gui.screen(), "canvas"), "areaOf", id)); }
+    private ScreenRectangle node(String id) { return ctx.computeOnClient(c -> (ScreenRectangle) call(field(ClientCompat.screen(), "canvas"), "areaOf", id)); }
 
-    private Rule open() { return ctx.computeOnClient(c -> (Rule) field(c.gui.screen(), "rule")); }
+    private Rule open() { return ctx.computeOnClient(c -> (Rule) field(ClientCompat.screen(), "rule")); }
 
-    private boolean has(String field) { return ctx.computeOnClient(c -> field(c.gui.screen(), field) != null); }
+    private boolean has(String field) { return ctx.computeOnClient(c -> field(ClientCompat.screen(), field) != null); }
 
     // ------------------------------------------------------------------ rules without the editor
 
@@ -170,7 +179,7 @@ public class RulixClientTest implements FabricClientGameTest {
     }
 
     private void command(String command) {
-        world.getServer().runCommand(command);
+        world.getServer().runCommand(TestCompat.command(command));
         ctx.waitTicks(3);
     }
 
@@ -191,9 +200,9 @@ public class RulixClientTest implements FabricClientGameTest {
         });
         ctx.waitTicks(5);
         scale(3);
-        world = ctx.worldBuilder().create();
+        world = TestCompat.world(ctx).create();
         try (TestSingleplayerContext sp = world) {
-            sp.getConnection().waitForChunksRender();
+            TestCompat.waitForChunks(ctx, sp);
             check(server(s -> Rulix.server().engine().missing().isEmpty()), "every node does something");
             command("gamerule spawn_mobs false");
             command("gamerule natural_health_regeneration false");
@@ -219,21 +228,21 @@ public class RulixClientTest implements FabricClientGameTest {
     private List<String> names() { return server(s -> Rulix.server().rules().stream().map(r -> r.name).sorted().toList()); }
 
     private void importing() {
-        world = ctx.worldBuilder().create();
+        world = TestCompat.world(ctx).create();
         try (TestSingleplayerContext sp = world) {
-            sp.getConnection().waitForChunksRender();
+            TestCompat.waitForChunks(ctx, sp);
             check(names().isEmpty(), "a new world has no rules: " + names());
             example("Dash");
             press(InputConstants.KEY_J);
             ctx.waitForScreen(RulesScreen.class);
             button("Import");
             ctx.waitTicks(20);
-            ctx.takeScreenshot("rulix_30_import");
+            TestCompat.takeScreenshot(ctx, "rulix_30_import");
             button("Import");
             ctx.waitTicks(20);
-            ctx.takeScreenshot("rulix_31_imported");
+            TestCompat.takeScreenshot(ctx, "rulix_31_imported");
             check(names().equals(List.of("Dash", "Kill counter")), "imported only what's new, and the other world was saved: " + names());
-            ctx.runOnClient(c -> c.gui.setScreen(null));
+            ctx.runOnClient(c -> ClientCompat.open(null));
             ctx.waitTicks(5);
         }
     }
@@ -250,8 +259,8 @@ public class RulixClientTest implements FabricClientGameTest {
 
     /** The player of the test isn't an operator there. */
     private void otherPlayer() {
-        try (var server = ctx.worldBuilder().createServer(); var connection = server.connect()) {
-            connection.waitForChunksRender();
+        try (var server = TestCompat.server(ctx); var connection = server.connect()) {
+            TestCompat.waitForChunks(ctx, connection);
             java.util.function.Function<String, Boolean> has = name -> server.computeOnServer(s -> Rulix.server().rules().stream().anyMatch(r -> r.id.equals(name)));
             check(!server.computeOnServer(s -> Rulix.server().isHost(player(s))), "not a host on this server");
             server.runOnServer(s -> {
@@ -264,10 +273,10 @@ public class RulixClientTest implements FabricClientGameTest {
             press(InputConstants.KEY_J);
             ctx.waitForScreen(RulesScreen.class);
             ctx.waitTicks(3);
-            ctx.takeScreenshot("rulix_40_read_only");
-            check(ctx.computeOnClient(c -> c.gui.screen().children().stream().noneMatch(w -> w instanceof AbstractWidget b && List.of("New", "Import", "Paste", "Add", "Test").contains(b.getMessage().getString()) && b.isActive())), "the buttons for that are off");
+            TestCompat.takeScreenshot(ctx, "rulix_40_read_only");
+            check(ctx.computeOnClient(c -> ClientCompat.screen().children().stream().noneMatch(w -> w instanceof AbstractWidget b && List.of("New", "Import", "Paste", "Add", "Test").contains(b.getMessage().getString()) && b.isActive())), "the buttons for that are off");
             ctx.runOnClient(c -> {
-                c.gui.setScreen(null);
+                ClientCompat.open(null);
                 ClientPlayNetworking.send(new Payloads.SetOption(RuleOption.OTHERS_CAN_EDIT, 2));
                 ClientPlayNetworking.send(new Payloads.RunImport("world"));
             });
@@ -295,6 +304,18 @@ public class RulixClientTest implements FabricClientGameTest {
             ctx.runOnClient(c -> ClientPlayNetworking.send(new Payloads.DeleteRule("hosts")));
             ctx.waitTicks(10);
             check(!has.apply("hosts"), "and delete them");
+
+            Script large = new Script();
+            for (int i = 0; i < 300; i++) {
+                Node node = NodeList.ALL.create("n" + i, "call", "message", large);
+                node.inputs.put("arg1", Expr.quote("a".repeat(400)));
+                large.graph.add(node);
+            }
+            String json = new Rule("large", "large", large).toJson().toString();
+            ctx.runOnClient(c -> ClientPlayNetworking.send(new Payloads.SaveRule(json)));
+            ctx.waitTicks(20);
+            check(json.length() > 130_000 && has.apply("large"), "a rule with " + json.length() + " letters gets to the server");
+            check(ctx.computeOnClient(c -> com.rulix.client.RulixClient.rules().stream().anyMatch(r -> r.id.equals("large") && r.script.graph.nodes.size() == 300)), "and back to the players");
         }
     }
 
@@ -313,15 +334,15 @@ public class RulixClientTest implements FabricClientGameTest {
 
     private void pauseMenu() {
         press(InputConstants.KEY_ESCAPE);
-        ctx.takeScreenshot("rulix_23_pause");
-        ctx.runOnClient(c -> c.gui.setScreen(null));
+        TestCompat.takeScreenshot(ctx, "rulix_23_pause");
+        ctx.runOnClient(c -> ClientCompat.open(null));
         ctx.waitTicks(2);
     }
 
     private void scale(int scale) {
         ctx.runOnClient(c -> {
             c.options.guiScale().set(scale);
-            c.resizeGui();
+            TestCompat.resize(c);
             c.options.save();
         });
         ctx.waitTicks(3);
@@ -334,24 +355,25 @@ public class RulixClientTest implements FabricClientGameTest {
         ctx.waitForScreen(RulesScreen.class);
         ctx.waitTicks(5);
         if (has("tutorial")) {
-            ctx.takeScreenshot("rulix_01_tutorial");
+            TestCompat.takeScreenshot(ctx, "rulix_01_tutorial");
             button2("tutorial");
         }
-        ctx.takeScreenshot("rulix_02_empty");
+        TestCompat.takeScreenshot(ctx, "rulix_02_empty");
         button("New");
         type("My rule");
         press(InputConstants.KEY_RETURN);
+        ctx.waitFor(c -> field(ClientCompat.screen(), "rule") != null, 400); // it comes from the server, which can be slow
         check(open().name.equals("My rule"), "naming a rule, it's " + open().name);
-        ctx.takeScreenshot("rulix_03_new");
+        TestCompat.takeScreenshot(ctx, "rulix_03_new");
 
         // draw a line from the starter to an empty place, and choose Heal there
         ScreenRectangle kill = node("n1");
         double z = kill.width() / 150.0;
         drag(kill.right(), kill.top() + 7 * z, kill.right() + 60, kill.top() + 40);
-        ctx.takeScreenshot("rulix_04_add_menu");
+        TestCompat.takeScreenshot(ctx, "rulix_04_add_menu");
         check(has("popup"), "the menu for a new node opened");
         type("heal");
-        ctx.takeScreenshot("rulix_05_search");
+        TestCompat.takeScreenshot(ctx, "rulix_05_search");
         press(InputConstants.KEY_RETURN);
         check(open().script.graph.nodes.size() == 2 && open().script.graph.links.size() == 1, "added a connected node");
         Node heal = open().script.graph.nodes.get("n2");
@@ -362,12 +384,12 @@ public class RulixClientTest implements FabricClientGameTest {
         click(box.left() + 100 * z, box.top() + (16 + 13 + 6) * z);
         check(has("editor"), "a field opened");
         type("am");
-        ctx.takeScreenshot("rulix_06_field_error");
+        TestCompat.takeScreenshot(ctx, "rulix_06_field_error");
         type("ount");
-        ctx.takeScreenshot("rulix_06_field");
+        TestCompat.takeScreenshot(ctx, "rulix_06_field");
         press(InputConstants.KEY_RETURN);
         check(open().script.graph.nodes.get("n2").inputs.get("arg1").equals("amount"), "wrote in a field: " + open().script.graph.nodes.get("n2").inputs);
-        ctx.takeScreenshot("rulix_07_mistake");
+        TestCompat.takeScreenshot(ctx, "rulix_07_mistake");
         click(box.left() + 100 * z, box.top() + (16 + 13 + 6) * z);
         type("7");
         press(InputConstants.KEY_RETURN);
@@ -384,13 +406,13 @@ public class RulixClientTest implements FabricClientGameTest {
         button("Insert Formula");
         check(has("popup"), "the list of formulas opened");
         type("distance");
-        ctx.takeScreenshot("rulix_07b_formulas");
+        TestCompat.takeScreenshot(ctx, "rulix_07b_formulas");
         press(InputConstants.KEY_RETURN);
         check(has("form"), "it asks for the values");
         type("player()");
-        ctx.takeScreenshot("rulix_07c_form");
+        TestCompat.takeScreenshot(ctx, "rulix_07c_form");
         button("Insert");
-        ctx.takeScreenshot("rulix_07d_placeholder");
+        TestCompat.takeScreenshot(ctx, "rulix_07d_placeholder");
         check(!has("form") && has("editor"), "back in the field");
         // the name is selected
         type("player()");
@@ -398,21 +420,21 @@ public class RulixClientTest implements FabricClientGameTest {
         // the same with a right-click and without any values
         type(" + ");
         double[] at = ctx.computeOnClient(c -> {
-            var w = (AbstractWidget) call(field(c.gui.screen(), "editor"), "box");
+            var w = (AbstractWidget) call(field(ClientCompat.screen(), "editor"), "box");
             return new double[]{w.getX() + 100, w.getY() + 20};
         });
         click(at[0], at[1], InputConstants.MOUSE_BUTTON_RIGHT);
         type("max_hp");
         press(InputConstants.KEY_RETURN);
         press(InputConstants.KEY_RETURN);
-        ScreenRectangle side = ctx.computeOnClient(c -> (ScreenRectangle) call(field(c.gui.screen(), "reference"), "area"));
+        ScreenRectangle side = ctx.computeOnClient(c -> (ScreenRectangle) call(field(ClientCompat.screen(), "reference"), "area"));
         click(side.left() + 20, side.top() + 8);
         type("time()");
-        ctx.takeScreenshot("rulix_07e_side");
+        TestCompat.takeScreenshot(ctx, "rulix_07e_side");
         press(InputConstants.KEY_ESCAPE);
         button("OK");
         check(open().script.graph.nodes.get("n2").inputs.get("arg1").equals("7 + 0 * distance(player(), player()) + max_hp(target)"), "all of it went in: " + open().script.graph.nodes.get("n2").inputs);
-        ctx.takeScreenshot("rulix_07f_done");
+        TestCompat.takeScreenshot(ctx, "rulix_07f_done");
         button("Undo");
         button("Formulas");
         button("Fit");
@@ -423,7 +445,7 @@ public class RulixClientTest implements FabricClientGameTest {
         // pick from a list
         click(kill.left() + 90 * z, kill.top() + (16 + 6) * z);
         type("zomb");
-        ctx.takeScreenshot("rulix_08_pick");
+        TestCompat.takeScreenshot(ctx, "rulix_08_pick");
         press(InputConstants.KEY_RETURN);
         check(open().script.graph.nodes.get("n1").inputs.get("arg0").contains("zomb"), "picked a mob: " + open().script.graph.nodes.get("n1").inputs);
 
@@ -454,33 +476,33 @@ public class RulixClientTest implements FabricClientGameTest {
         world.getServer().runOnServer(s -> player(s).setHealth(5));
         button("Test");
         ctx.waitTicks(4);
-        ctx.takeScreenshot("rulix_09_test");
+        TestCompat.takeScreenshot(ctx, "rulix_09_test");
         ctx.waitTicks(6);
         check(server(s -> player(s).getHealth()) == 12, "Test healed: " + server(s -> player(s).getHealth()));
 
         // a function
         button("More");
-        ctx.takeScreenshot("rulix_10_more");
+        TestCompat.takeScreenshot(ctx, "rulix_10_more");
         press(InputConstants.KEY_ESCAPE);
         button("Examples");
-        ctx.takeScreenshot("rulix_11_examples");
+        TestCompat.takeScreenshot(ctx, "rulix_11_examples");
         type("second");
         press(InputConstants.KEY_RETURN);
         check(open().name.equals("Second chance"), "added an example: " + open().name);
-        ctx.takeScreenshot("rulix_12_example");
+        TestCompat.takeScreenshot(ctx, "rulix_12_example");
         button("Examples");
         type("lucky blocks");
         press(InputConstants.KEY_RETURN);
-        ctx.takeScreenshot("rulix_13_branches");
+        TestCompat.takeScreenshot(ctx, "rulix_13_branches");
         button("Log");
-        ctx.takeScreenshot("rulix_14_log");
+        TestCompat.takeScreenshot(ctx, "rulix_14_log");
         button("Log");
         button("Done");
         ctx.waitTicks(5);
     }
 
     private void button2(String field) {
-        ScreenRectangle at = ctx.computeOnClient(c -> ((AbstractWidget) field(field(c.gui.screen(), field), "skip")).getRectangle());
+        ScreenRectangle at = ctx.computeOnClient(c -> ((AbstractWidget) field(field(ClientCompat.screen(), field), "skip")).getRectangle());
         click(at.left() + at.width() / 2.0, at.top() + at.height() / 2.0);
     }
 
@@ -497,22 +519,36 @@ public class RulixClientTest implements FabricClientGameTest {
         check(var("spawns") == 1, "On Spawn: " + var("spawns"));
         world.getServer().runOnServer(s -> {
             var cow = s.overworld().getEntities(EntityTypes.COW, c -> true).getFirst();
-            cow.hurtServer(s.overworld(), s.overworld().damageSources().playerAttack(player(s)), 2);
+            Compat.hurt(cow, s.overworld().damageSources().playerAttack(player(s)), 2);
         });
         ctx.waitTicks(2);
         check(var("dealt") == 4, "On Damage Dealt after Change Damage: " + var("dealt"));
         clear();
 
+        // the game blocks hits for 10 ticks, and its cooldown takes 20
+        line(on("before_damage", "\"mob\""), run("change_var", "\"planned\"", "1"));
+        line(on("on_hurt", "\"mob\""), run("change_var", "\"hurt\"", "1"));
+        ctx.waitTicks(25);
+        for (int wait : new int[]{4, 9, 1}) {
+            world.getServer().runOnServer(s -> {
+                for (var cow : s.overworld().getEntities(EntityTypes.COW, c -> true)) Compat.hurt(cow, s.overworld().damageSources().generic(), 1);
+            });
+            ctx.waitTicks(wait);
+        }
+        check(var("hurt") == 2, "hits soon after another one do nothing, later ones hurt again: " + var("hurt"));
+        check(var("planned") == var("hurt"), "Before Damage starts for each hit that hurts: " + var("planned"));
+        clear();
+
         line(on("on_kill", "\"cow\""), run("give_item", "player()", "\"diamond\"", "3"));
         world.getServer().runOnServer(s -> {
-            for (var cow : s.overworld().getEntities(EntityTypes.COW, c -> true)) cow.hurtServer(s.overworld(), s.overworld().damageSources().playerAttack(player(s)), 500);
+            for (var cow : s.overworld().getEntities(EntityTypes.COW, c -> true)) Compat.hurt(cow, s.overworld().damageSources().playerAttack(player(s)), 500);
         });
         ctx.waitTicks(3);
         check(server(s -> player(s).getInventory().countItem(Items.DIAMOND)) == 3, "On Kill gave items");
         clear();
 
         example("Second chance");
-        world.getServer().runOnServer(s -> player(s).hurtServer(s.overworld(), s.overworld().damageSources().generic(), 500));
+        world.getServer().runOnServer(s -> Compat.hurt(player(s), s.overworld().damageSources().generic(), 500));
         ctx.waitTicks(3);
         check(server(s -> player(s).isAlive() && player(s).getHealth() == 10), "Second chance: " + server(s -> player(s).getHealth()));
         clear();
@@ -566,6 +602,7 @@ public class RulixClientTest implements FabricClientGameTest {
         command("effect clear @a");
 
         doubleJump();
+        otherVersions();
         together();
 
         // endless without a Wait
@@ -627,6 +664,68 @@ public class RulixClientTest implements FabricClientGameTest {
         ctx.waitTicks(5);
     }
 
+    /** What changed in the game, or how it's saved. */
+    private void otherVersions() {
+        line(on("on_use_entity", "\"anyone\""), run("change_var", "\"clicks\"", "1"));
+        command("summon cow 0.5 200 2.5 {NoAI:1b}");
+        command("tp @a 0.5 200 0.5 0 20");
+        ctx.waitTicks(5);
+        ctx.getInput().pressKey(o -> o.keyUse);
+        ctx.waitTicks(5);
+        check(var("clicks") == 1, "On Mob Click, once: " + var("clicks"));
+        clear();
+        command("kill @e[type=cow]");
+
+        line(on("on_sneak"), run("set_block", "\"chain[axis=x]\"", "0", "202", "4"), run("set_block", "\"iron_chain\"", "0", "202", "5"), run("give_item", "player()", "\"chain\"", "2"), run("give_item", "player()", "\"iron_chain\"", "3"));
+        ctx.getInput().holdKeyFor(o -> o.keyShift, 5);
+        ctx.waitTicks(5);
+        check(server(s -> {
+            var chains = List.of(s.overworld().getBlockState(new BlockPos(0, 202, 4)), s.overworld().getBlockState(new BlockPos(0, 202, 5)));
+            return chains.stream().allMatch(b -> Characters.name(BuiltInRegistries.BLOCK, b.getBlock()).equals("iron_chain")) && !chains.get(0).equals(chains.get(1));
+        }), "chains can have both names");
+        check(server(s -> player(s).getInventory().countItem(s.overworld().getBlockState(new BlockPos(0, 202, 4)).getBlock().asItem())) == 5, "as items too");
+        clear();
+        command("fill 0 202 4 0 202 5 air");
+        command("clear @a");
+
+        // the way Minecraft 1.21.1 saved it
+        check(server(s -> {
+            var file = s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("rulix/old_inventory.dat");
+            try {
+                var items = new CompoundTag();
+                var sword = new CompoundTag();
+                var with = new CompoundTag();
+                var levels = new CompoundTag();
+                var enchantments = new CompoundTag();
+                levels.putInt("minecraft:sharpness", 4);
+                enchantments.put("levels", levels);
+                with.put("minecraft:enchantments", enchantments);
+                with.putString("minecraft:custom_name", "\"Sting\"");
+                sword.putString("id", "minecraft:diamond_sword");
+                sword.putInt("count", 1);
+                sword.put("components", with);
+                items.put("0", sword);
+                var chain = new CompoundTag();
+                chain.putString("id", "minecraft:chain");
+                chain.putInt("count", 3);
+                items.put("1", chain);
+                var root = new CompoundTag();
+                root.putInt("DataVersion", 3955);
+                root.put("items", items);
+                root.put("equipment", new CompoundTag());
+                root.put("players", new CompoundTag());
+                NbtIo.writeCompressed(root, file);
+                var read = (com.rulix.compat.PlayerItems) field(new Together(s, file), "shared");
+                boolean good = read != null && read.items.get(0).getHoverName().getString().equals("Sting") && read.items.get(0).getEnchantments().size() == 1 && read.items.get(1).getCount() == 3
+                        && Characters.name(BuiltInRegistries.ITEM, read.items.get(1).getItem()).equals("iron_chain");
+                java.nio.file.Files.deleteIfExists(file);
+                return good;
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+        }), "a shared inventory from an older version");
+    }
+
     /** Someone without a game of their own, who also doesn't have the mod. */
     private static ServerPlayer second(MinecraftServer s, java.util.UUID id) {
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(id, "Second"), false);
@@ -671,13 +770,13 @@ public class RulixClientTest implements FabricClientGameTest {
         world.getServer().runOnServer(s -> s.saveEverything(true, true, true));
         check(server(s -> java.nio.file.Files.exists(s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("rulix/shared_inventory.dat"))), "it's saved");
         check(server(s -> {
-            var again = new com.rulix.game.Together(s, s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("rulix/shared_inventory.dat"));
-            var items = (List<?>) field(again, "items");
-            return ((net.minecraft.world.item.ItemStack) items.get(0)).getCount() == 2 && ((java.util.Set<?>) field(again, "members")).size() == 2;
+            var again = new Together(s, s.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("rulix/shared_inventory.dat"));
+            var items = ((com.rulix.compat.PlayerItems) field(again, "shared")).items;
+            return items.get(0).getCount() == 2 && ((java.util.Set<?>) field(again, "members")).size() == 2;
         }), "and can be read again");
         // nothing hurts players until their game has loaded
         ctx.waitTicks(65);
-        world.getServer().runOnServer(s -> second(s).kill(s.overworld()));
+        world.getServer().runOnServer(s -> Compat.kill(second(s)));
         ctx.waitTicks(2);
         check(server(s -> player(s).getInventory().isEmpty()), "if one dies, everything drops");
         world.getServer().runOnServer(s -> {
@@ -710,7 +809,7 @@ public class RulixClientTest implements FabricClientGameTest {
             second(s).setHealth(20);
         });
         ctx.waitTicks(65);
-        world.getServer().runOnServer(s -> player(s).hurtServer(s.overworld(), s.overworld().damageSources().generic(), 5));
+        world.getServer().runOnServer(s -> Compat.hurt(player(s), s.overworld().damageSources().generic(), 5));
         ctx.waitTicks(3);
         check(server(s -> player(s).getHealth() == 15 && second(s).getHealth() == 15), "the same pain: " + server(s -> player(s).getHealth() + " and " + second(s).getHealth()));
         clear();
@@ -719,11 +818,12 @@ public class RulixClientTest implements FabricClientGameTest {
         world.getServer().runOnServer(s -> second(s).teleportTo(14.5, 200, 0.5));
         ctx.waitTicks(40);
         double apart = server(s -> (double) player(s).distanceTo(second(s)));
-        check(apart < 9 && apart > 5, "the chain pulled them together, now " + apart);
+        // the other one doesn't really play and stays where they are, and how far this one slides depends on the delay
+        check(apart < 9 && apart > 3, "the chain pulled them together, now " + apart);
         command("tp Second 7 200 0.5 90 0");
         command("tp @a[name=!Second] 0.5 200 0.5 -90 10");
         ctx.waitTicks(12);
-        ctx.takeScreenshot("rulix_52_chain");
+        TestCompat.takeScreenshot(ctx, "rulix_52_chain");
         // walking away from the other one
         command("execute as @a[name=!Second] at @s run tp @s ~ ~ ~ 90 0");
         ctx.getInput().holdKeyFor(o -> o.keyUp, 60);
@@ -747,21 +847,21 @@ public class RulixClientTest implements FabricClientGameTest {
         for (String e : List.of("Lucky blocks", "Double jump", "Life steal", "Regeneration on spawn", "Second chance")) example(e);
         for (String shown : List.of("Regeneration on spawn", "Lucky blocks")) {
             ctx.runOnClient(c -> {
-                c.gui.toastManager().clear();
+                TestCompat.clearToasts(c);
                 RulesScreen screen = new RulesScreen(null);
-                c.gui.setScreen(screen);
+                ClientCompat.open(screen);
                 for (Rule r : com.rulix.client.RulixClient.rules()) if (r.name.equals(shown)) screen.show(r);
             });
             ctx.waitTicks(4);
             if (shown.startsWith("Lucky")) button("Fit");
             move(1, 1);
             ctx.waitTicks(3);
-            ctx.takeScreenshot("rulix_50_" + shown.split(" ")[0].toLowerCase());
+            TestCompat.takeScreenshot(ctx, "rulix_50_" + shown.split(" ")[0].toLowerCase());
         }
         button("Add");
         type("spawn");
-        ctx.takeScreenshot("rulix_51_add");
-        ctx.runOnClient(c -> c.gui.setScreen(null));
+        TestCompat.takeScreenshot(ctx, "rulix_51_add");
+        ctx.runOnClient(c -> ClientCompat.open(null));
         clear();
         for (Example e : Example.ALL) example(e.name());
         command("kill @e[type=!player]");
@@ -774,21 +874,21 @@ public class RulixClientTest implements FabricClientGameTest {
             for (boolean dark : style.hasThemes() ? new boolean[]{true, false} : new boolean[]{true}) {
                 ctx.runOnClient(c -> {
                     Styles.set(style, dark);
-                    c.gui.setScreen(new RulesScreen(null));
+                    ClientCompat.open(new RulesScreen(null));
                 });
                 ctx.waitTicks(4);
                 String name = "rulix_20_" + style.name().toLowerCase() + (dark ? "" : "_light");
-                ctx.takeScreenshot(name);
-                ctx.runOnClient(c -> c.gui.setScreen(null));
+                TestCompat.takeScreenshot(ctx, name);
+                ctx.runOnClient(c -> ClientCompat.open(null));
             }
         }
         ctx.runOnClient(c -> Styles.set(Style.MINECRAFT, true));
         scale(4);
-        ctx.runOnClient(c -> c.gui.setScreen(new RulesScreen(null)));
+        ctx.runOnClient(c -> ClientCompat.open(new RulesScreen(null)));
         ctx.waitTicks(4);
-        ctx.takeScreenshot("rulix_21_scale4");
+        TestCompat.takeScreenshot(ctx, "rulix_21_scale4");
         button("Options");
-        ctx.takeScreenshot("rulix_22_options");
-        ctx.runOnClient(c -> c.gui.setScreen(null));
+        TestCompat.takeScreenshot(ctx, "rulix_22_options");
+        ctx.runOnClient(c -> ClientCompat.open(null));
     }
 }
