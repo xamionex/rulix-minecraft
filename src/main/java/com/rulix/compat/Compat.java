@@ -159,7 +159,8 @@ public final class Compat {
     /** Once for every click. */
     public static void onUseEntity(UseEntity listener) {
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (hit == null) listener.used(player, level, hand, entity);
+            // before 26.1 it comes a second time, without the place
+            if (/*? if >=26.1 {*/true/*?} else {*//*hit == null*//*?}*/) listener.used(player, level, hand, entity);
             return InteractionResult.PASS;
         });
     }
